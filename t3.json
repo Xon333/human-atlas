@@ -1,0 +1,13 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "id": "check-atlas",
+      "name": "Check Atlas",
+      "command": "t3-check -- ./ops/omv/npm.sh run check",
+      "icon": "test",
+      "runOnWorktreeCreate": false
+    }
+  ]
+}
