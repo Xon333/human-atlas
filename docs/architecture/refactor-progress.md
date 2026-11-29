@@ -28,6 +28,13 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Independent review compared 462 request cases with the prior routing. The paired source checker passed with a synthetic bundle and no directory exposure.
 - Shared verification passed 146 Vitest tests and 77 course checks.
 
+## Catalogue and UI ownership batch
+
+- Catalogue records own region and system types. One named-region lookup preserves definition labels and detached membership.
+- Scene state and the shared link control moved out of catalogue and course UI ownership. Their callers import them directly.
+- Oxlint rejected a TypeScript value import cycle through the application path alias with `import(no-cycle)`, exit 1.
+- Independent review compared 1,790 region lookup and picker cases. Shared verification passed 147 Vitest tests and 77 course checks.
+
 ## Active
 
-- Derive region and system types from their owners. Give common scene controls and renderer state a direct dependency path.
+- Reuse ordered mesh union and exact Node catalogue hashing across the course consumer and checkers.

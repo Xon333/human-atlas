@@ -1,16 +1,6 @@
-import type {Atlas} from './anatomy';
+import type {Atlas, AtlasRegion} from './anatomy';
 
-export interface AtlasRegionDefinition {
-  id: string;
-  label: string;
-  description?: string;
-  conceptIds?: string[];
-}
-export interface AtlasRegion {
-  id: string;
-  label: string;
-  elements: string[];
-}
+type AtlasRegionDefinition = Omit<AtlasRegion, 'elements'>;
 
 /** Permanent views of the existing source meshes. Concepts are source anchors,
  * not exhaustive regional membership: the generated catalogue supplies that.
@@ -131,33 +121,42 @@ export const ATLAS_REGIONS: AtlasRegionDefinition[] = [
   },
 ];
 
-/** Catalogue order is the sole authority for identities and generated membership.
- * Do not substitute incomplete concept unions for a missing partition catalogue.
- */
+function regionView(definition: AtlasRegionDefinition, catalogue: AtlasRegion): AtlasRegion {
+  return {id: definition.id, label: definition.label, elements: [...catalogue.elements]};
+}
+
+/** Definitions own display order and names. The catalogue owns complete membership. */
 export function atlasRegions(atlas: Atlas): AtlasRegion[] {
-  const catalogue = atlas as Atlas & {regions?: AtlasRegion[]};
-  if (!catalogue.regions) return [];
-  const entries = new Map(catalogue.regions.map((region) => [region.id, region]));
+  if (!atlas.regions) return [];
+  const entries = new Map(atlas.regions.map((region) => [region.id, region]));
   return ATLAS_REGIONS.flatMap((definition) => {
     const region = entries.get(definition.id);
-    return region
-      ? [{id: definition.id, label: definition.label, elements: [...region.elements]}]
-      : [];
+    return region ? [regionView(definition, region)] : [];
   });
 }
 
-/** Smallest complete containing view; definition order resolves equal sizes.
- * Unknown, empty, or uncontained multi-region requests return null. Opening the
- * whole body is a separate explicit Explorer action, never a regional fallback.
- */
-export function regionForElements(atlas: Atlas, ids: readonly string[]): AtlasRegion | null {
+export function atlasRegion(atlas: Atlas, id: string | undefined): AtlasRegion | undefined {
+  const definition = ATLAS_REGIONS.find((region) => region.id === id);
+  const catalogue = atlas.regions?.findLast((region) => region.id === id);
+  return definition && catalogue ? regionView(definition, catalogue) : undefined;
+}
+
+/** Reuse a containing preferred view or choose the smallest complete view in definition order. */
+export function regionForElements(
+  atlas: Atlas,
+  ids: readonly string[],
+  preferredId?: string,
+): AtlasRegion | null {
   if (!ids.length) return null;
-  const requested = new Set(ids);
+  const regions = atlasRegions(atlas);
+  const preferred = regions.find((region) => region.id === preferredId);
+  if (preferred && ids.every((id) => preferred.elements.includes(id))) return preferred;
+  const requested = [...new Set(ids)];
   let best: AtlasRegion | null = null;
-  for (const region of atlasRegions(atlas)) {
+  for (const region of regions) {
     if (best && best.elements.length <= region.elements.length) continue;
     const elements = new Set(region.elements);
-    if ([...requested].every((id) => elements.has(id))) best = region;
+    if (requested.every((id) => elements.has(id))) best = region;
   }
   return best;
 }

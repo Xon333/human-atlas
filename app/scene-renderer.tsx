@@ -8,7 +8,8 @@ import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse, loadModelChunks} from './model-download';
 import {PointerTap} from './pointer-tap';
 import {CAMERA_VIEWS, type View} from './camera-views';
-import {SYSTEMS, HIGHLIGHTS, type Atlas, type SceneState} from './anatomy';
+import {SYSTEMS, type Atlas} from './anatomy';
+import {HIGHLIGHTS, type SceneState} from './scene-state';
 let nextOwner = 0;
 interface Props {
   atlas: Atlas;

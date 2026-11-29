@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useRef} from 'react';
 import SceneRenderer from './scene-renderer';
 import {projectGeometry, requestedGeometry} from './scene-scope';
-import type {Atlas, SceneState} from './anatomy';
+import type {Atlas} from './anatomy';
+import type {SceneState} from './scene-state';
 interface Props {
   atlas: Atlas;
   state: SceneState;

@@ -11,6 +11,7 @@ import * as download from '../app/model-download.ts';
 import * as layout from '../app/explosion-layout.ts';
 import * as pointer from '../app/pointer-tap.ts';
 import * as anatomy from '../app/anatomy.ts';
+import * as sceneState from '../app/scene-state.ts';
 import * as views from '../app/camera-views.ts';
 import * as scope from '../app/scene-scope.ts';
 
@@ -272,6 +273,7 @@ function harness(t, fetcher) {
       './explosion-layout': layout,
       './pointer-tap': pointer,
       './anatomy': anatomy,
+      './scene-state': sceneState,
       './camera-views': views,
     });
   t.onTestFinished(() => hook.unmount());
@@ -593,7 +595,7 @@ test('highlight colour changes preserve the assembly, camera and renderer', asyn
     h.frame();
     assert.ok(
       shader.uniforms.selectionDisplayAccent.value.equals(
-        new Three.Color(anatomy.HIGHLIGHTS[highlight]).convertLinearToSRGB(),
+        new Three.Color(sceneState.HIGHLIGHTS[highlight]).convertLinearToSRGB(),
       ),
     );
     assert.ok(position.equals(h.owners[0].camera.position));

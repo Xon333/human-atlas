@@ -1,4 +1,5 @@
-import type {Atlas, SceneState} from './anatomy';
+import type {Atlas} from './anatomy';
+import type {SceneState} from './scene-state';
 /** Render-only projection. The original catalogue remains the course/link authority. */
 export function requestedGeometry(state: SceneState): string[] | undefined {
   const scope = state.scope ?? (state.context?.length ? state.context : undefined);

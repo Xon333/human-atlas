@@ -2,29 +2,26 @@ import {useEffect, useRef} from 'react';
 import {ArrowRight, BookOpen, ChevronRight, Focus, X} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
-import type {Part} from './anatomy';
+import type {AtlasRegion, Part} from './anatomy';
 import type {CourseOverlay} from './course';
-import type {AtlasLink} from './course-navigation';
-import {serializeAtlasLink} from './course-navigation';
-export {RegionControls} from './region-controls';
+import {serializeAtlasLink, type AtlasLink} from './course-navigation';
 import {RegionControls} from './region-controls';
-import {CopySceneLink} from './course-ui';
+import {CopySceneLink} from './copy-scene-link';
 import {hasSourceSideConflict, type StudyLayer, type StudySide} from './study-region';
 
-type Region = {id: string; label: string; elements: string[]};
 const MAIN_REGIONS = ['head', 'neck', 'thorax', 'abdomen', 'pelvis', 'back'];
 const UPPER_REGIONS = ['shoulder', 'arm', 'forearm', 'hand'];
 const LOWER_REGIONS = ['thigh', 'leg', 'foot'];
 const UPPER_DETAILS = ['elbow', 'wrist', 'upper-limb'];
 const LOWER_DETAILS = ['hip', 'knee', 'ankle', 'lower-limb'];
 const regionLink = (regionId: string): AtlasLink => ({mode: 'region', regionId, side: 'both'});
-const inOrder = (regions: Region[], ids: string[]) =>
+const inOrder = (regions: AtlasRegion[], ids: string[]) =>
   ids.flatMap((id) => regions.filter((region) => region.id === id));
 function RegionLinks({
   regions,
   onNavigate,
 }: {
-  regions: Region[];
+  regions: AtlasRegion[];
   onNavigate: (link: AtlasLink) => void;
 }) {
   return (
@@ -55,7 +52,7 @@ export function RegionChooser({
   courseStatus,
   onNavigate,
 }: {
-  regions: Region[];
+  regions: AtlasRegion[];
   course: CourseOverlay | null;
   loading: boolean;
   error: string;
@@ -208,7 +205,7 @@ export function RegionPanel({
   onClose,
   onNavigate,
 }: {
-  regions: Region[];
+  regions: AtlasRegion[];
   activeId?: string;
   mobileOpen: boolean;
   onClose: () => void;
@@ -289,7 +286,7 @@ export function RegionInspector({
   onIsolate,
   onClear,
 }: {
-  region: Region;
+  region: AtlasRegion;
   parts: Map<string, Part>;
   scope: string[];
   selectedIds: string[];

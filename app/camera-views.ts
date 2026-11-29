@@ -1,4 +1,5 @@
 import type {Atlas} from './anatomy';
+import type {StudySide} from './study-region';
 
 // Source coordinates: +X is anatomical left, +Y superior, +Z anterior.
 // A tiny pole offset keeps OrbitControls' fixed vertical axis well-defined.
@@ -32,7 +33,7 @@ export function defaultStudyView(atlas: Atlas, scope: string[] | undefined): Vie
 export function cameraViewOptions(
   atlas: Atlas | null,
   scope: string[] | undefined,
-  side?: 'right' | 'left' | 'both',
+  side?: StudySide,
 ) {
   const surface = surfaceRegion(atlas, scope),
     hand = surface === 'hand',

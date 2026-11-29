@@ -28,23 +28,22 @@ import {
   ComboboxEmpty,
 } from '@/components/ui/combobox';
 import {atlasRegions} from './atlas-regions';
-import {RegionChooser, RegionPanel, RegionInspector, RegionControls} from './region-ui';
-import {cameraViewOptions, defaultStudyView} from './camera-views';
+import {RegionChooser, RegionPanel, RegionInspector} from './region-ui';
+import {RegionControls} from './region-controls';
+import {cameraViewOptions, defaultStudyView, type View} from './camera-views';
 import {
-  DEFAULT_VISIBLE,
   SYSTEMS,
-  HIGHLIGHTS,
   EXPLANATIONS,
   explanation,
   type Atlas,
   type Concept,
-  type SceneState,
   type SystemId,
-  type View,
 } from './anatomy';
+import {DEFAULT_VISIBLE, HIGHLIGHTS, type SceneState} from './scene-state';
 import {usePrivateCourse} from './course-client';
 import {matchesSearch, normalizeSearchText, searchRank} from './search';
-import {CourseInspector, CoursePanel, CopySceneLink} from './course-ui';
+import {CourseInspector, CoursePanel} from './course-ui';
+import {CopySceneLink} from './copy-scene-link';
 import {
   resolveAtlasRoute,
   resolveAtlasLink,
@@ -99,7 +98,7 @@ export default function Home() {
     setAtlas(null);
     setChosen(null);
     setDetails(false);
-    setState({...initial, visible: DEFAULT_VISIBLE});
+    setState(initial);
     fetch('/models/atlas.json', {signal: abort.signal, cache: 'no-store'})
       .then((r) => {
         if (!r.ok) throw new Error('The anatomy catalogue could not be loaded.');
@@ -244,7 +243,7 @@ export default function Home() {
     setChosen(null);
     setDetails(false);
     setPanel(null);
-    setState((s) => ({...initial, visible: DEFAULT_VISIBLE, reset: s.reset + 1}));
+    setState((s) => ({...initial, reset: s.reset + 1}));
   }, []);
   const applyResolvedLink = useCallback(
     (resolved: ResolvedAtlasLink, preserveCurrentView = false): AtlasLink => {
@@ -484,7 +483,7 @@ export default function Home() {
       );
     } else {
       clearRoute();
-      setState((s) => ({...initial, visible: DEFAULT_VISIBLE, reset: s.reset + 1}));
+      setState((s) => ({...initial, reset: s.reset + 1}));
       setPanel(null);
     }
   };

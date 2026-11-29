@@ -1,20 +1,4 @@
-export type SystemId =
-  | 'skeletal'
-  | 'muscular'
-  | 'arterial'
-  | 'venous'
-  | 'nervous'
-  | 'digestive'
-  | 'respiratory'
-  | 'urinary'
-  | 'reproductive'
-  | 'lymphatic'
-  | 'endocrine'
-  | 'integumentary'
-  | 'connective'
-  | 'sensory'
-  | 'cardiac';
-export const SYSTEMS: {id: SystemId; name: string; color: string; description: string}[] = [
+export const SYSTEMS = [
   {
     id: 'skeletal',
     name: 'Skeleton',
@@ -120,7 +104,9 @@ export const SYSTEMS: {id: SystemId; name: string; color: string; description: s
     description:
       'Cartilage, ligaments, and other connective tissues support, connect, and separate structures. Their roles include stabilizing joints and distributing mechanical loads.',
   },
-];
+] as const;
+export type SystemId = (typeof SYSTEMS)[number]['id'];
+
 export interface Part {
   id: string;
   name: string;
@@ -185,38 +171,6 @@ export interface Atlas {
     limitations: string[];
   };
 }
-import type {View} from './camera-views';
-export type {View} from './camera-views';
-export const HIGHLIGHTS = {cyan: '#00e5ff', magenta: '#ff3df2', lime: '#c6ff00'} as const;
-export interface SceneState {
-  highlight?: keyof typeof HIGHLIGHTS;
-  inspectorOpen?: boolean;
-  scope?: string[];
-  context?: string[];
-  explode: number;
-  visible: SystemId[];
-  selected: string[];
-  isolate: boolean;
-  view: View;
-  rotate: boolean;
-  reset: number;
-}
-export const DEFAULT_VISIBLE: SystemId[] = [
-  'cardiac',
-  'sensory',
-  'skeletal',
-  'muscular',
-  'arterial',
-  'venous',
-  'nervous',
-  'respiratory',
-  'digestive',
-  'urinary',
-  'lymphatic',
-  'endocrine',
-  'reproductive',
-  'connective',
-];
 export const EXPLANATIONS: Record<string, string> = {
   heart:
     'A muscular pump in the chest. Its right side sends blood to the lungs; its left side sends blood through the systemic circulation.',

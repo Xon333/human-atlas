@@ -1,7 +1,7 @@
 import {test} from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {ATLAS_REGIONS, atlasRegions, regionForElements} from '../app/atlas-regions.ts';
+import {ATLAS_REGIONS, atlasRegions, atlasRegion, regionForElements} from '../app/atlas-regions.ts';
 import {regionElements, hasSourceSideConflict} from '../app/study-region.ts';
 
 const atlas = JSON.parse(fs.readFileSync(new URL('../public/models/atlas.json', import.meta.url)));
@@ -241,4 +241,19 @@ test('skin stays separately available and the API does not manufacture an incomp
   const view = atlasRegions(atlas);
   view[0].elements.length = 0;
   assert.ok(atlasRegions(atlas)[0].elements.length > 0);
+});
+
+test('a named region uses definition labels and detached catalogue membership', () => {
+  const hand = atlas.regions.find((entry) => entry.id === 'hand');
+  const records = [
+    {id: 'unreviewed', label: 'Unreviewed', elements: hand.elements},
+    {...hand, label: 'Other'},
+  ];
+  const catalogue = {...atlas, regions: records};
+  assert.equal(atlasRegion(catalogue, 'unreviewed'), undefined);
+  const view = atlasRegion(catalogue, 'hand');
+  assert.equal(view.label, 'Hand');
+  assert.deepEqual(view.elements, hand.elements);
+  view.elements.pop();
+  assert.equal(atlasRegion(catalogue, 'hand').elements.length, hand.elements.length);
 });

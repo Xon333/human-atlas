@@ -1,7 +1,7 @@
-import type {Atlas, View} from './anatomy';
-import {CAMERA_VIEWS} from './camera-views.ts';
+import type {Atlas} from './anatomy';
+import {CAMERA_VIEWS, type View} from './camera-views.ts';
 import type {CourseOverlay} from './course';
-import {atlasRegions, regionForElements} from './atlas-regions.ts';
+import {atlasRegion, regionForElements} from './atlas-regions.ts';
 import {encodeCourseText, hasControlCharacters} from './course.ts';
 import {
   regionElements,
@@ -297,7 +297,7 @@ export function resolveAtlasLink(
     }
   }
   if (link.mode === 'region') {
-    const region = atlasRegions(atlas).find((item) => item.id === link.regionId);
+    const region = atlasRegion(atlas, link.regionId);
     requireLink(region, `Unknown atlas region ${link.regionId}`);
     const targetIds = part ? [part.id] : (concept?.elements ?? []);
     requireLink(
@@ -454,22 +454,15 @@ export function pickerTargetLink(
     if (link) return link;
   }
   if (current?.mode === 'explorer') return {mode: 'explorer', ...target, isolate: false};
-  const regions = atlasRegions(atlas);
-  const previous =
-    current?.mode === 'region'
-      ? regions.find((region) => region.id === current.regionId)
-      : undefined;
-  const region =
-    previous && ids.every((id) => previous.elements.includes(id))
-      ? previous
-      : regionForElements(atlas, ids);
+  const preferred = current?.mode === 'region' ? current.regionId : undefined;
+  const region = regionForElements(atlas, ids, preferred);
   // A source concept spanning several regions has no honest single regional scope.
   // Keep the current assembly and use a member mesh, or require the explicit Explorer.
   requireLink(
     region,
     'This structure spans multiple regions. Choose a member structure or open Full Body Explorer.',
   );
-  const filters = previous?.id === region.id ? (current ?? {}) : {};
+  const filters = preferred === region.id ? (current ?? {}) : {};
   return {
     mode: 'region',
     regionId: region.id,
