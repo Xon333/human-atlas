@@ -4,6 +4,7 @@ import {Button} from '@/components/ui/button';
 import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
 import type {AtlasRegion, Part} from './anatomy';
 import type {CourseOverlay} from './course';
+import type {CourseStatus} from './course-client';
 import {serializeAtlasLink, type AtlasLink} from './course-navigation';
 import {RegionControls} from './region-controls';
 import {CopySceneLink} from './copy-scene-link';
@@ -57,7 +58,7 @@ export function RegionChooser({
   loading: boolean;
   error: string;
   pending: boolean;
-  courseStatus: string;
+  courseStatus: CourseStatus;
   onNavigate: (link: AtlasLink) => void;
 }) {
   return (

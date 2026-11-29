@@ -38,7 +38,7 @@ flowchart TD
 | [Catalogue types](../../app/anatomy.ts) and [public regions](../../app/atlas-regions.ts) | The public catalogue owns mesh and concept identities, geometry spans, and generated membership. Region definitions own presentation order and source anchors. |
 | [Study regions](../../app/study-region.ts) and [camera views](../../app/camera-views.ts) | The domain rules define side, layer, source-side exceptions, and camera labels. The camera position remains in the renderer. |
 | [Course contract](../../app/course.ts) | The decoder checks a generated v1 snapshot against the exact catalogue. It preserves authored targets, surrounding regions, source evidence, and unmapped objectives. |
-| [Course client](../../app/course-client.ts) | The browser loads a private runtime snapshot for the current catalogue and verifies exact fetched bytes where Web Crypto is available. |
+| [Catalogue client](../../app/catalogue-client.ts) and [course client](../../app/course-client.ts) | The catalogue owns parsed records and their exact response bytes. The course client binds an outcome to that catalogue and verifies bytes with Web Crypto where available. |
 | [Course source links](../../app/course-sources.ts) | Exact note returns, browser source URLs, and normalized private source keys. |
 | [Navigation](../../app/course-navigation.ts) and [page](../../app/page.tsx) | The hash records shareable navigation state. The resolver determines valid requests and scopes. The page owns history updates, panel state, and session preferences. |
 | [UI components](../../components/ui) and [study panels](../../app/course-ui.tsx) | Base UI wrappers own shared primitives. Public and course panels own their display order, labels, and teaching disclosures. |

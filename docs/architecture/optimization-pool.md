@@ -8,7 +8,7 @@
 | Course source links | UI, runtime, and source checker write parts of the same route grammar. | Share one route codec. Retain accepted encodings and PDF fragment handling. | Completed |
 | Course membership | Selection and region validation each derive ordered mesh unions. | Reuse one union operation. Preserve diagnostics, source order, and distinct membership checks. | Completed |
 | Catalogue hashing | Several Node consumers write the Git blob header and hash independently. | Share the Node implementation. Keep browser and Python native. Verify with Git. | Completed |
-| Client load state | Catalogue text and parsed atlas are separate React state. Course status and payload are separate state. | Publish one value per load. Key the private result to the exact catalogue. | Active |
+| Client load state | Catalogue text and parsed atlas are separate React state. Course status and payload are separate state. | Publish one value per load. Key the private result to the exact catalogue. | Completed |
 | Visibility and geometry | The UI counter, scene projection, and renderer use different scopes. Projection remaps chunk indexes and packs requested IDs into a memo key. | Pin visibility behavior in tests. Review the renderer input before changing projection or counts. | Proposed |
 | Export staging | Remote export stages a modified course, builds, then restores the original input digest and note provenance. | Pass verified bindings into export projection. Compare exact snapshots and receipts before changing staging. | Active |
 | Geometry gzip intermediate | Partitioning regenerates compressed chunks. The input catalogue hash covers the intermediate catalogue. | Preserve provenance until a new offline derivation is agreed. | Pending Confirmation |

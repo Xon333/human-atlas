@@ -353,12 +353,11 @@ export function resolveAtlasRoute(
   hash: string,
   atlas: Atlas | null,
   course: CourseOverlay | null,
-  courseStatus: 'loading' | 'ready' | 'unavailable' | 'error',
+  courseLoading: boolean,
 ): AtlasRoute {
   const request = parseAtlasLink(hash);
   if (!request) return {status: 'chooser'};
-  if (!atlas || (request.mode === 'course' && courseStatus === 'loading'))
-    return {status: 'pending'};
+  if (!atlas || (request.mode === 'course' && courseLoading)) return {status: 'pending'};
   return {status: 'scene', resolved: resolveAtlasLink(request, atlas, course)};
 }
 

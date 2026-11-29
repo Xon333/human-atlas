@@ -31,15 +31,9 @@ import {atlasRegions} from './atlas-regions';
 import {RegionChooser, RegionPanel, RegionInspector} from './region-ui';
 import {RegionControls} from './region-controls';
 import {cameraViewOptions, defaultStudyView, type View} from './camera-views';
-import {
-  SYSTEMS,
-  EXPLANATIONS,
-  explanation,
-  type Atlas,
-  type Concept,
-  type SystemId,
-} from './anatomy';
+import {SYSTEMS, EXPLANATIONS, explanation, type Concept, type SystemId} from './anatomy';
 import {DEFAULT_VISIBLE, HIGHLIGHTS, type SceneState} from './scene-state';
+import {useCatalogue} from './catalogue-client';
 import {usePrivateCourse} from './course-client';
 import {matchesSearch, normalizeSearchText, searchRank} from './search';
 import {CourseInspector, CoursePanel} from './course-ui';
@@ -67,8 +61,10 @@ const initial: SceneState = {
 };
 export default function Home() {
   const detailTitle = useRef<HTMLHeadingElement>(null);
-  const [atlas, setAtlas] = useState<Atlas | null>(null),
-    [state, setState] = useState(initial),
+  const catalogueState = useCatalogue();
+  const catalogue = catalogueState.status === 'ready' ? catalogueState.snapshot : null;
+  const atlas = catalogue?.atlas ?? null;
+  const [state, setState] = useState(initial),
     [progress, setProgress] = useState(0),
     [error, setError] = useState(''),
     [panel, setPanel] = useState<'layers' | 'search' | 'course' | 'regions' | null>(null),
@@ -76,8 +72,7 @@ export default function Home() {
     [about, setAbout] = useState(false),
     [query, setQuery] = useState(''),
     [chosen, setChosen] = useState<Concept | null>(null);
-  const [catalogue, setCatalogue] = useState(''),
-    [activeLink, setActiveLink] = useState<AtlasLink>({mode: 'explorer'}),
+  const [activeLink, setActiveLink] = useState<AtlasLink>({mode: 'explorer'}),
     [linkError, setLinkError] = useState('');
   const [sceneReady, setSceneReady] = useState(false),
     [routeLoading, setRouteLoading] = useState(false),
@@ -87,32 +82,10 @@ export default function Home() {
     appliedHash = useRef<string | null>(null),
     sceneState = useRef(state);
   sceneState.current = state;
-  const privateCourse = usePrivateCourse(atlas, catalogue),
-    runtime = privateCourse.runtime,
+  const privateCourse = usePrivateCourse(catalogue),
+    runtime = privateCourse.status === 'ready' ? privateCourse.runtime : null,
     course = runtime?.course ?? null,
     courseMode = sceneReady && activeLink.mode === 'course' && !!course;
-  useEffect(() => {
-    const abort = new AbortController();
-    setProgress(0);
-    setError('');
-    setAtlas(null);
-    setChosen(null);
-    setDetails(false);
-    setState(initial);
-    fetch('/models/atlas.json', {signal: abort.signal, cache: 'no-store'})
-      .then((r) => {
-        if (!r.ok) throw new Error('The anatomy catalogue could not be loaded.');
-        return r.text();
-      })
-      .then((raw) => {
-        setCatalogue(raw);
-        setAtlas(JSON.parse(raw) as Atlas);
-      })
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError(e.message);
-      });
-    return () => abort.abort();
-  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -341,7 +314,12 @@ export default function Home() {
     const sync = () => {
       if (appliedHash.current === location.hash) return;
       try {
-        const route = resolveAtlasRoute(location.hash, atlas, course, privateCourse.status);
+        const route = resolveAtlasRoute(
+          location.hash,
+          atlas,
+          course,
+          privateCourse.status === 'loading',
+        );
         if (route.status === 'chooser') {
           setSceneReady(false);
           setRouteLoading(false);
@@ -545,8 +523,8 @@ export default function Home() {
       <RegionChooser
         regions={regions}
         course={course}
-        loading={!atlas && !error}
-        error={linkError || error}
+        loading={catalogueState.status === 'loading'}
+        error={linkError || (catalogueState.status === 'error' ? catalogueState.message : error)}
         pending={routeLoading}
         courseStatus={privateCourse.status}
         onNavigate={(next) => {

@@ -101,7 +101,7 @@ for (const layer of ['bones', 'muscles', 'all'])
 test('blank and invalid routes never authorize a scene', () => {
   for (const hash of ['', '#'])
     for (const catalogue of [null, atlas])
-      assert.deepEqual(resolveAtlasRoute(hash, catalogue, null, 'loading'), {status: 'chooser'});
+      assert.deepEqual(resolveAtlasRoute(hash, catalogue, null, true), {status: 'chooser'});
   for (const hash of [
     '#unknown=1',
     '#view=front',
@@ -119,25 +119,25 @@ test('blank and invalid routes never authorize a scene', () => {
     '#explorer=1&side=both',
     '#region=%ZZ',
   ])
-    assert.throws(() => resolveAtlasRoute(hash, atlas, null, 'ready'), undefined, hash);
+    assert.throws(() => resolveAtlasRoute(hash, atlas, null, false), undefined, hash);
   assert.throws(
-    () => resolveAtlasRoute('#region=unknown', atlas, null, 'ready'),
+    () => resolveAtlasRoute('#region=unknown', atlas, null, false),
     /Unknown atlas region/,
   );
   assert.throws(
-    () => resolveAtlasRoute('#region=whole-body', atlas, null, 'ready'),
+    () => resolveAtlasRoute('#region=whole-body', atlas, null, false),
     /Unknown atlas region/,
   );
 });
 
 test('only validated requests pass the scene gate; public routes do not wait for a private runtime', () => {
-  assert.deepEqual(resolveAtlasRoute('#region=hand', null, null, 'loading'), {status: 'pending'});
-  const route = resolveAtlasRoute('#region=hand', atlas, null, 'loading');
+  assert.deepEqual(resolveAtlasRoute('#region=hand', null, null, true), {status: 'pending'});
+  const route = resolveAtlasRoute('#region=hand', atlas, null, true);
   assert.equal(route.status, 'scene');
   assert.ok(route.resolved.scopeElements.length < atlas.parts.length);
   assert.deepEqual(route.resolved.elements, []);
   assert.equal(route.resolved.isolate, undefined);
-  const explorer = resolveAtlasRoute('#explorer=1', atlas, null, 'unavailable');
+  const explorer = resolveAtlasRoute('#explorer=1', atlas, null, false);
   assert.equal(explorer.status, 'scene');
   assert.equal(explorer.resolved.scopeElements, undefined);
 });
@@ -146,11 +146,10 @@ test('course routes wait for catalogue and verified runtime, including unmapped 
   const fixture = createCourseFixture(),
     course = fixture.course;
   const hash = serializeAtlasLink({mode: 'course', courseId: course.courseId});
-  assert.deepEqual(resolveAtlasRoute(hash, null, course, 'ready'), {status: 'pending'});
-  assert.deepEqual(resolveAtlasRoute(hash, fixture.atlas, null, 'loading'), {status: 'pending'});
-  assert.throws(() => resolveAtlasRoute(hash, fixture.atlas, null, 'unavailable'), /not available/);
-  assert.throws(() => resolveAtlasRoute(hash, fixture.atlas, null, 'error'), /not available/);
-  const first = resolveAtlasRoute(hash, fixture.atlas, course, 'ready');
+  assert.deepEqual(resolveAtlasRoute(hash, null, course, false), {status: 'pending'});
+  assert.deepEqual(resolveAtlasRoute(hash, fixture.atlas, null, true), {status: 'pending'});
+  assert.throws(() => resolveAtlasRoute(hash, fixture.atlas, null, false), /not available/);
+  const first = resolveAtlasRoute(hash, fixture.atlas, course, false);
   assert.equal(first.status, 'scene');
   assert.equal(first.resolved.selectionId, course.selections[0].id);
   assert.deepEqual(
@@ -161,7 +160,7 @@ test('course routes wait for catalogue and verified runtime, including unmapped 
   const legacy = {mode: 'course', courseId: course.courseId, structureId: target.id};
   assert.deepEqual(parseAtlasLink(serializeAtlasLink(legacy)), legacy);
   assert.deepEqual(
-    resolveAtlasRoute(serializeAtlasLink(legacy), fixture.atlas, course, 'ready').resolved.elements,
+    resolveAtlasRoute(serializeAtlasLink(legacy), fixture.atlas, course, false).resolved.elements,
     target.elements,
   );
   const objective = {
@@ -174,7 +173,7 @@ test('course routes wait for catalogue and verified runtime, including unmapped 
       serializeAtlasLink({...objective, context}),
       fixture.atlas,
       course,
-      'ready',
+      false,
     );
     assert.equal(route.status, 'scene');
     assert.deepEqual(route.resolved.elements, []);

@@ -41,7 +41,12 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - The runtime and Node checkers use one Git blob hash. The test compares it to `git hash-object`.
 - Independent review matched 684 cases with the previous validator. Both standalone consumer checks passed with a synthetic bundle. Shared verification passed 149 Vitest tests and 77 course checks.
 
+## Browser load state batch
+
+- A loaded catalogue holds parsed records and their exact response bytes. Each private course result is bound to that catalogue.
+- Tests cover secure-context byte verification, LAN membership validation, static fallbacks, malformed assets, and cancellation. Shared verification passed 154 Vitest tests and 77 course checks.
+
 ## Active
 
-- Keep parsed catalogues with their fetched bytes. Bind each private client result to the catalogue that it verified.
 - Remove temporary authored overlay serialization from the private bundle exporter.
+- Let scene projection own original chunks and share renderer visibility with the page.
