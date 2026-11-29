@@ -52,6 +52,13 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - The producer retains the original input digest, legacy note route, canonical return, and atomic publication. Synthetic comparisons matched both JSON receipts and served asset bytes.
 - The exporter suite passed 32 tests, including missing, fenced, and duplicate canonical heading refusal.
 
+## Scene projection batch
+
+- Projection groups original meshes by source chunk. The loader uses those groups without copying mesh descriptors or changing chunk indexes.
+- The page count, layout, camera fit, and renderer share visibility. Neutral context still suppresses target highlights.
+- Independent review matched 2,266 geometry plans and 384 focus, visibility, and highlight states. Shared verification passed 155 Vitest tests and 77 course checks.
+- Explorer previously scanned 2,234 parts for each of 250 chunks. The new plan groups all parts once, and loading visits each part once.
+
 ## Active
 
-- Let scene projection use original chunks and share renderer visibility with the page.
+- Close the two existing npm audit findings with compatible updates. Verify from a clean install and run the public build.

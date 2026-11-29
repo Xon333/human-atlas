@@ -42,8 +42,8 @@ flowchart TD
 | [Course source links](../../app/course-sources.ts) | Exact note returns, browser source URLs, and normalized private source keys. |
 | [Navigation](../../app/course-navigation.ts) and [page](../../app/page.tsx) | The hash records shareable navigation state. The resolver determines valid requests and scopes. The page owns history updates, panel state, and session preferences. |
 | [UI components](../../components/ui) and [study panels](../../app/course-ui.tsx) | Base UI wrappers own shared primitives. Public and course panels own their display order, labels, and teaching disclosures. |
-| [Scene state](../../app/scene-state.ts) | Shared renderer inputs and display preferences. The page owns updates and the renderer owns resources. |
-| [Scene projection](../../app/scene-scope.ts) and [renderer](../../app/scene-renderer.tsx) | Projection selects required chunk descriptors. One renderer lifetime owns its controls, GPU resources, requests, picking, and cleanup. |
+| [Scene state](../../app/scene-state.ts) | Shared renderer inputs and display preferences. One policy supplies focus, visibility, and highlighting. The page owns updates and the renderer owns resources. |
+| [Scene projection](../../app/scene-scope.ts) and [renderer](../../app/scene-renderer.tsx) | Projection groups renderer indices by original chunk and keeps the exact mesh descriptors. One renderer lifetime owns its controls, GPU resources, requests, picking, and cleanup. |
 | [Download](../../app/model-download.ts), [geometry](../../app/model-geometry.ts), and [frame scheduling](../../app/scene-frame.ts) | These modules own bounded load concurrency, shared render and picker buffers, and visible frame timing. |
 | [Private runtime](../../server/private-runtime.mjs) | The HTTP adapter owns runtime configuration, snapshot refresh, source allowlisting, range delivery, and error reporting. Network access depends on the private service or reverse proxy. |
 | [Build guard](../../scripts/private-build-guard.mjs) | The guard owns the reviewed public file policy and client import boundary. The runtime reuses the public output allowlist. |

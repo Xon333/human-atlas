@@ -280,6 +280,7 @@ function harness(t, fetcher) {
   const errors = [],
     progress = [],
     selections = [];
+  const geometryPlans = new WeakMap();
   const props = {
     onSelect: (id) => selections.push(id),
     onError: (error) => errors.push(error),
@@ -297,7 +298,9 @@ function harness(t, fetcher) {
     progress,
     selections,
     mount(atlas, state = initial, callbacks = {}) {
-      hook.render(component, {...props, ...callbacks, atlas, state});
+      if (!geometryPlans.has(atlas))
+        geometryPlans.set(atlas, scope.projectGeometry(atlas, undefined));
+      hook.render(component, {...props, ...callbacks, geometry: geometryPlans.get(atlas), state});
     },
     unmount: () => hook.unmount(),
     frame() {
@@ -512,7 +515,7 @@ test('context loss immediately releases owners and keeps its message after delay
   assert.match(h.errors[0], /paused.*Reload/);
   assert.equal(h.host.dataset.loadState, 'context-lost');
 });
-test('projection wrapper returns the same atlas instance for ordinary same-region selections', () => {
+test('projection wrapper keeps the same geometry plan for ordinary same-region selections', () => {
   const {atlas} = fixture(3),
     host = new Element(),
     hook = hooks(host),
@@ -526,8 +529,12 @@ test('projection wrapper returns the same atlas instance for ordinary same-regio
   const props = {atlas, state: {...initial, scope: ['part-0', 'part-1']}, onProgress: () => {}};
   const first = hook.render(component, props),
     second = hook.render(component, {...props, state: {...props.state, selected: ['part-1']}});
-  assert.equal(second.props.atlas, first.props.atlas);
-  assert.equal(second.props.atlas.parts.length, 2);
+  assert.equal(second.props.geometry, first.props.geometry);
+  assert.equal(second.props.geometry.parts.length, 2);
+  assert.deepEqual(
+    second.props.geometry.chunks.map(({source}) => source.url),
+    ['/0', '/1'],
+  );
 });
 
 test('chunk progress does not draw partial assemblies before the requested geometry is ready', async (t) => {

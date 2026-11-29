@@ -1,4 +1,4 @@
-import type {SystemId} from './anatomy';
+import type {Part, SystemId} from './anatomy';
 import type {View} from './camera-views';
 
 export const HIGHLIGHTS = {cyan: '#00e5ff', magenta: '#ff3df2', lime: '#c6ff00'} as const;
@@ -31,3 +31,21 @@ export const DEFAULT_VISIBLE: SystemId[] = [
   'reproductive',
   'connective',
 ];
+
+/** Resolve focus, highlighting, and visibility from the same scene state. */
+export function sceneVisibility(state: SceneState) {
+  const hasContext = !!state.context?.length;
+  const focusIds = hasContext
+    ? state.context!
+    : state.isolate
+      ? state.selected
+      : state.scope
+        ? [...new Set([...state.scope, ...state.selected])]
+        : null;
+  const focus = focusIds === null ? null : new Set(focusIds);
+  const highlighted = new Set(hasContext ? [] : state.selected);
+  const systems = new Set(state.visible);
+  const includes = (part: Pick<Part, 'id' | 'system'>) =>
+    focus ? focus.has(part.id) : systems.has(part.system) || highlighted.has(part.id);
+  return {hasContext, focusIds, highlighted, includes};
+}

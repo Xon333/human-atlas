@@ -32,7 +32,7 @@ import {RegionChooser, RegionPanel, RegionInspector} from './region-ui';
 import {RegionControls} from './region-controls';
 import {cameraViewOptions, defaultStudyView, type View} from './camera-views';
 import {SYSTEMS, EXPLANATIONS, explanation, type Concept, type SystemId} from './anatomy';
-import {DEFAULT_VISIBLE, HIGHLIGHTS, type SceneState} from './scene-state';
+import {DEFAULT_VISIBLE, HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
 import {useCatalogue} from './catalogue-client';
 import {usePrivateCourse} from './course-client';
 import {matchesSearch, normalizeSearchText, searchRank} from './search';
@@ -124,16 +124,10 @@ export default function Home() {
   const selectedParts = state.selected.map((id) => parts.get(id)).filter((p) => !!p),
     selected = selectedParts[0],
     system = SYSTEMS.find((s) => s.id === selected?.system);
-  const visibleCount =
-    atlas?.parts.filter((p) =>
-      state.context?.length
-        ? state.context.includes(p.id)
-        : state.isolate
-          ? state.selected.includes(p.id)
-          : state.scope
-            ? state.scope.includes(p.id)
-            : state.visible.includes(p.system) || state.selected.includes(p.id),
-    ).length ?? 0;
+  const visibleCount = useMemo(
+    () => atlas?.parts.filter(sceneVisibility(state).includes).length ?? 0,
+    [atlas, state],
+  );
   const courseTerms = useMemo(
     () => new Map(course?.concepts.map((term) => [term.id, term])),
     [course],

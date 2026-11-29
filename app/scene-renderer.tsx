@@ -1,4 +1,4 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useMemo, useRef} from 'react';
 import * as T from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -8,33 +8,36 @@ import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse, loadModelChunks} from './model-download';
 import {PointerTap} from './pointer-tap';
 import {CAMERA_VIEWS, type View} from './camera-views';
-import {SYSTEMS, type Atlas} from './anatomy';
-import {HIGHLIGHTS, type SceneState} from './scene-state';
+import {SYSTEMS, type SystemId} from './anatomy';
+import type {SceneGeometry} from './scene-scope';
+import {HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
 let nextOwner = 0;
 interface Props {
-  atlas: Atlas;
+  geometry: SceneGeometry;
   state: SceneState;
   onSelect: (id: string) => void;
   onProgress: (n: number) => void;
   onError: (s: string) => void;
 }
-export default function AnatomyScene({atlas, state, onSelect, onProgress, onError}: Props) {
+export default function SceneRenderer({geometry, state, onSelect, onProgress, onError}: Props) {
+  const visibility = useMemo(() => sceneVisibility(state), [state]);
   const host = useRef<HTMLDivElement>(null),
-    latest = useRef(state),
+    latest = useRef({state, visibility}),
     select = useRef(onSelect),
     progress = useRef(onProgress),
     error = useRef(onError),
     invalidate = useRef<() => void>(() => {});
-  latest.current = state;
+  latest.current = {state, visibility};
   select.current = onSelect;
   progress.current = onProgress;
   error.current = onError;
   useEffect(() => {
+    const {parts, chunks} = geometry;
     const el = host.current!;
     el.dataset.sceneOwner = String(++nextOwner);
     el.dataset.loadState = 'loading';
-    el.dataset.geometryParts = String(atlas.parts.length);
-    el.dataset.geometryChunks = String(atlas.chunks.length);
+    el.dataset.geometryParts = String(parts.length);
+    el.dataset.geometryChunks = String(chunks.length);
     el.dataset.loadedChunks = '0';
     el.dataset.pickerOwners = '0';
     el.dataset.renderBatches = '0';
@@ -165,10 +168,10 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
     innerRing.rotation.x = -Math.PI / 2;
     innerRing.position.y = 0.001;
     scene.add(innerRing);
-    const width = T.MathUtils.ceilPowerOfTwo(atlas.parts.length);
+    const width = T.MathUtils.ceilPowerOfTwo(parts.length);
     let data = new Float32Array(width * 4),
       selectedData = new Uint8Array(width * 4),
-      markerPositions = new Float32Array(atlas.parts.length * 3);
+      markerPositions = new Float32Array(parts.length * 3);
     const partTexture = new T.DataTexture(data, width, 1, T.RGBAFormat, T.FloatType);
     partTexture.needsUpdate = true;
     const selectionTexture = new T.DataTexture(selectedData, width, 1);
@@ -176,7 +179,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
     const materials: T.Material[] = [],
       geometries: T.BufferGeometry[] = [],
       pickers: (T.Mesh | undefined)[] = [],
-      centers = atlas.parts.map((p) =>
+      centers = parts.map((p) =>
         new T.Vector3()
           .fromArray(p.bounds[0])
           .add(new T.Vector3().fromArray(p.bounds[1]))
@@ -186,7 +189,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
     materials.push(pickMaterial);
     const batches: {mesh: T.Mesh; indices: number[]}[] = [];
     const offsets: T.Vector3[] = [],
-      bounds = atlas.parts.map(
+      bounds = parts.map(
         (p) =>
           new T.Box3(
             new T.Vector3().fromArray(p.bounds[0]),
@@ -300,15 +303,14 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
     const mats = new Map(SYSTEMS.map((s) => [s.id, materialFor(s.id)]));
     let loaded = 0;
     const loadChunk = async (ci: number) => {
-      const chunk = atlas.chunks[ci],
-        compressed = !!chunk.gzip && typeof DecompressionStream !== 'undefined';
+      const {source: chunk, partIndices} = chunks[ci];
+      const compressed = !!chunk.gzip && typeof DecompressionStream !== 'undefined';
       const response = await fetch(compressed ? chunk.gzip! : chunk.url, {signal: abort.signal});
       const buffer = await decodeModelResponse(response, chunk.bytes, compressed, abort.signal);
       if (disposed || contextUnavailable) return;
-      const groups = new Map<string, T.BufferGeometry[]>(),
-        groupIndices = new Map<string, number[]>();
-      atlas.parts.forEach((p, i) => {
-        if (p.chunk !== ci) return;
+      const groups = new Map<SystemId, {geometries: T.BufferGeometry[]; indices: number[]}>();
+      for (const i of partIndices) {
+        const p = parts[i];
         const g = new T.BufferGeometry();
         geometries.push(g);
         g.setAttribute(
@@ -330,30 +332,26 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
           'partIndex',
           new T.BufferAttribute(new Float32Array(p.vertexCount).fill(i), 1),
         );
-        const list = groups.get(p.system) ?? [];
-        list.push(g);
-        groups.set(p.system, list);
-        const indices = groupIndices.get(p.system) ?? [];
-        indices.push(i);
-        groupIndices.set(p.system, indices);
-      });
-      groups.forEach((gs, system) => {
-        const geometry = mergePickerGeometries(gs);
-        geometries.push(geometry);
-        const mesh = new T.Mesh(geometry, mats.get(system as never));
+        const group = groups.get(p.system) ?? {geometries: [], indices: []};
+        group.geometries.push(g);
+        group.indices.push(i);
+        groups.set(p.system, group);
+      }
+      for (const [system, group] of groups) {
+        const merged = mergePickerGeometries(group.geometries);
+        geometries.push(merged);
+        const mesh = new T.Mesh(merged, mats.get(system));
         mesh.frustumCulled = false;
         mesh.visible = false;
-        batches.push({mesh, indices: groupIndices.get(system)!});
+        batches.push({mesh, indices: group.indices});
         scene.add(mesh);
-      });
-      groups.clear();
-      groupIndices.clear();
+      }
       lastState = null;
       loaded++;
       el.dataset.loadedChunks = String(loaded);
       el.dataset.pickerOwners = String(pickers.filter(Boolean).length);
       el.dataset.renderBatches = String(batches.length);
-      progress.current(Math.round((loaded / atlas.chunks.length) * 100));
+      progress.current(Math.round((loaded / chunks.length) * 100));
       requestRender();
     };
 
@@ -406,7 +404,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       camera.aspect = el.clientWidth / el.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(el.clientWidth, el.clientHeight);
-      fit(latest.current.view, amount);
+      fit(latest.current.state.view, amount);
       requestRender();
     };
     const observer = new ResizeObserver(resize);
@@ -439,7 +437,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       hover.hidden = index < 0;
       renderer.domElement.style.cursor = index < 0 ? 'grab' : 'pointer';
       if (index >= 0) {
-        hover.textContent = atlas.parts[index].name;
+        hover.textContent = parts[index].name;
         hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 260))}px`;
         hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
       }
@@ -456,15 +454,9 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       raycaster.setFromCamera(pointer, camera);
       let nearest = Infinity,
         found = -1;
-      const hasSolid = atlas.parts.some(
-        (p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5,
-      );
+      const hasSolid = parts.some((p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5);
       pickers.forEach((mesh, i) => {
-        if (
-          !mesh ||
-          data[i * 4 + 3] < 0.5 ||
-          (hasSolid && atlas.parts[i].system === 'integumentary')
-        )
+        if (!mesh || data[i * 4 + 3] < 0.5 || (hasSolid && parts[i].system === 'integumentary'))
           return;
         worldBox.copy(bounds[i]).translate(mesh.position);
         if (!raycaster.ray.intersectBox(worldBox, hitPoint)) return;
@@ -482,7 +474,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
         );
       if (found >= 0) {
         hover.hidden = true;
-        select.current(atlas.parts[found].id);
+        select.current(parts[found].id);
       }
     };
     renderer.domElement.addEventListener('pointerdown', down);
@@ -504,16 +496,9 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       }
       inFrame = true;
       const dt = frameClock.tick(time);
-      const s = latest.current,
-        hasContext = !!s.context?.length,
-        focusIds = hasContext
-          ? s.context!
-          : s.isolate
-            ? s.selected
-            : s.scope
-              ? [...new Set([...s.scope, ...s.selected])]
-              : null,
-        isolated = focusIds !== null;
+      const {state: s, visibility} = latest.current;
+      const {hasContext, focusIds, highlighted, includes} = visibility;
+      const isolated = focusIds !== null;
       const changed =
         lastState?.highlight !== s.highlight ||
         lastState?.visible !== s.visible ||
@@ -527,20 +512,14 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
         dirty = true;
       }
       if (changed || moving || lastExtent < 0) {
-        // Context is surrounding anatomy only: never feed it into the highlight texture.
-        const visible = new Set(s.visible),
-          selection = new Set(hasContext ? [] : s.selected),
-          focus = new Set(focusIds);
-        const visibleParts = atlas.parts.filter((p) =>
-          isolated ? focus.has(p.id) : visible.has(p.system) || selection.has(p.id),
-        );
+        const visibleParts = parts.filter(includes);
         const nextLayoutKey =
           visibleParts.map((p) => p.id).join(',') + ':' + camera.aspect.toFixed(3);
         if (nextLayoutKey !== layoutKey) {
           const layout = createExplosionLayout(visibleParts, camera.aspect);
           packingWidth = layout.width;
           packingHeight = layout.height;
-          atlas.parts.forEach((p, i) => {
+          parts.forEach((p, i) => {
             const cell = layout.cells.get(p.id);
             offsets[i] = cell ? new T.Vector3(cell.x, cell.y + 0.85, 0) : centers[i].clone();
           });
@@ -550,7 +529,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
 
         let highlightedCount = 0,
           visibleCount = 0;
-        atlas.parts.forEach((p, i) => {
+        parts.forEach((p, i) => {
           const c = centers[i],
             destination = offsets[i];
           let dx = 0,
@@ -571,11 +550,8 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
             dy = T.MathUtils.lerp((c.y - 0.85) * 0.28, destination.y - c.y, t);
             dz = T.MathUtils.lerp(Math.cos(angle) * 0.48, -c.z, t);
           }
-          const selected = selection.has(p.id);
-          data.set(
-            [dx, dy, dz, (isolated ? focus.has(p.id) : visible.has(p.system) || selected) ? 1 : 0],
-            i * 4,
-          );
+          const selected = highlighted.has(p.id);
+          data.set([dx, dy, dz, includes(p) ? 1 : 0], i * 4);
           selectedData[i * 4] = selected ? 255 : 0;
           if (data[i * 4 + 3] > 0.5) {
             visibleCount++;
@@ -633,8 +609,8 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       if (isolateKey !== lastIsolate || (isolated && moving)) {
         if (focusIds) {
           const box = new T.Box3();
-          atlas.parts.forEach((p, i) => {
-            if (focusIds.includes(p.id))
+          parts.forEach((p, i) => {
+            if (includes(p))
               box.union(
                 bounds[i]
                   .clone()
@@ -768,10 +744,10 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
         gpu.submitted();
         targets = [];
         if (amount > 0.45) {
-          const hasSolid = atlas.parts.some(
+          const hasSolid = parts.some(
             (p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5,
           );
-          atlas.parts.forEach((p, i) => {
+          parts.forEach((p, i) => {
             if (data[i * 4 + 3] < 0.5 || (hasSolid && p.system === 'integumentary')) return;
             let left = Infinity,
               right = -Infinity,
@@ -895,7 +871,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
       error.current('The 3D session was paused by your device. Reload to continue.');
     };
     renderer.domElement.addEventListener('webglcontextlost', contextLost);
-    void loadModelChunks(atlas.chunks.length, loadChunk, abort)
+    void loadModelChunks(chunks.length, loadChunk, abort)
       .then(() => {
         if (!disposed && !contextUnavailable) {
           ready = true;
@@ -910,7 +886,7 @@ export default function AnatomyScene({atlas, state, onSelect, onProgress, onErro
         }
       });
     return () => release('disposed');
-  }, [atlas]);
+  }, [geometry]);
   useEffect(() => {
     invalidate.current();
   }, [state]);
