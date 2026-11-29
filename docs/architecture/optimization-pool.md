@@ -3,7 +3,7 @@
 | Item | Evidence at the start | Direction | Status |
 | --- | --- | --- | --- |
 | Shared engineering floor | CI lists separate test commands. Local strict TypeScript is the only default check. | Share one verification command across hooks and CI. Consolidate JavaScript tests in Vitest. | Completed |
-| Build dependency audit | The baseline dependency audit reports high-severity findings in Vite and source-map-js. | Update within the existing major lines and repeat the public build guard. | Active |
+| Build dependency audit | The baseline dependency audit reports high-severity findings in Vite and source-map-js. | Update within the existing major lines and repeat the public build guard. | Completed |
 | Navigation application | The page resolves a hash already checked by the route resolver. Course defaults and picker filters have multiple owners. | Resolve each route once. Keep validated route state and picker filter policy in navigation. | Completed |
 | Catalogue and UI ownership | Region and system types duplicate existing declarations. Public controls import a generic link button from course UI. | Derive catalogue types from their owners and let both panels import the common control. | Completed |
 | Course source links | UI, runtime, and source checker write parts of the same route grammar. | Share one route codec. Retain accepted encodings and PDF fragment handling. | Completed |

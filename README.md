@@ -27,7 +27,7 @@ See [runtime configuration and scene links](docs/course-runtime.md), [regional g
 
 ## Run locally
 
-Requires Node.js 22.13 or newer. No API keys or accounts are needed.
+Requires Node.js 22.13 or newer. For development checks, use Node 22 from 22.13, Node 24, or Node 26 and later. No API keys or accounts are needed.
 
 ```sh
 npm ci
@@ -40,7 +40,7 @@ Open http://localhost:3016. To build the static site, run `npm run build`; the o
 
 Run `npm run verify` before committing. It runs strict TypeScript, type-aware Oxlint, Oxfmt, and Vitest with the standalone course validator. Use `npm run format` to apply the format and the focused `test:*` commands to check individual areas.
 
-In a standalone checkout, `npm ci` installs the Lefthook pre-commit hook. Run `npm run hooks:install` to restore it. Linked worktrees share Git hooks. If the main checkout has no Atlas hook, use `CI=1 npm ci` in the linked worktree and run `npm run verify` before each commit. GitHub Actions runs the same verification and adds the offline catalogue, interaction, exporter, and public build checks.
+In a standalone checkout, run `npm run hooks:install` after `npm ci` to install the Lefthook pre-commit hook. Linked worktrees share Git hooks. If the main checkout has no Atlas hook, use `CI=1 npm ci` in the linked worktree and run `npm run verify` before each commit. GitHub Actions runs the same verification and adds the offline catalogue, interaction, exporter, and public build checks.
 
 The project ships a hook-bypass guard for Codex, Claude Code, Cursor, and Pi. Review and trust project hooks in the harness before use. See the [verification decision](docs/architecture/engineering-floor.md).
 

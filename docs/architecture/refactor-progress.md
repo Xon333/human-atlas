@@ -59,6 +59,8 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Independent review matched 2,266 geometry plans and 384 focus, visibility, and highlight states. Shared verification passed 155 Vitest tests and 77 course checks.
 - Explorer previously scanned 2,234 parts for each of 250 chunks. The new plan groups all parts once, and loading visits each part once.
 
-## Active
+## Build dependency batch
 
-- Close the two existing npm audit findings with compatible updates. Verify from a clean install and run the public build.
+- Updated Vite within major version 8 and source-map-js within version 1.2. The package audit returned `found 0 vulnerabilities`.
+- A clean install on Node 22.13.0 passed 155 Vitest tests, 77 course checks, 32 exporter tests, the catalogue and interaction checks, and the public build.
+- The public build copied the exact tracked catalogue blob. The build reported a scene chunk above 500 kB.
