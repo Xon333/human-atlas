@@ -8,6 +8,7 @@ import {mkdtemp, mkdir, copyFile, readFile, rm, writeFile} from 'node:fs/promise
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {courseSourceUrl} from '../app/course-sources.ts';
 const args = process.argv.slice(2);
 assert.equal(
   args.length,
@@ -50,27 +51,29 @@ try {
   let bindings = 0,
     figures = 0;
   for (const [id, binding] of Object.entries(course.noteBindings)) {
-    const prefix = `/api/course/sources/${encodeURIComponent(id)}`;
-    const head = await fetch(base + prefix + '/pdf', {method: 'HEAD'});
+    const pdfUrl = base + courseSourceUrl(id, {kind: 'pdf'});
+    const head = await fetch(pdfUrl, {method: 'HEAD'});
     assert.equal(head.status, 200, `${id}: PDF HEAD`);
     assert.equal(head.headers.get('content-type'), 'application/pdf');
     assert.ok(Number(head.headers.get('content-length')) > 0);
     assert.match(head.headers.get('cache-control'), /no-store/);
     bindings++;
     if (!unique.has(binding.courseSource.path)) {
-      const range = await fetch(base + prefix + '/pdf', {headers: {Range: 'bytes=0-4'}});
+      const range = await fetch(pdfUrl, {headers: {Range: 'bytes=0-4'}});
       assert.equal(range.status, 206, `${id}: PDF range`);
       assert.equal(await range.text(), '%PDF-', `${id}: PDF signature`);
       unique.set(binding.courseSource.path, Number(head.headers.get('content-length')));
     }
     for (let i = 0; i < binding.figures.length; i++) {
-      const image = await fetch(base + prefix + `/figure/${i}`, {method: 'HEAD'});
+      const image = await fetch(base + courseSourceUrl(id, {kind: 'figure', index: i}), {
+        method: 'HEAD',
+      });
       assert.equal(image.status, 200, `${id}: figure ${i}`);
       assert.match(image.headers.get('content-type'), /^image\//);
       figures++;
     }
     if (binding.capture) {
-      const capture = await fetch(base + prefix + '/capture');
+      const capture = await fetch(base + courseSourceUrl(id, {kind: 'capture'}));
       assert.equal(capture.status, 200, `${id}: capture GET`);
       assert.match(capture.headers.get('content-type'), /^text\/markdown/);
       assert.deepEqual(

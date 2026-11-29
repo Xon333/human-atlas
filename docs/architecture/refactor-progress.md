@@ -14,7 +14,7 @@ The pass starts from the public atlas, private course consumer, and deployment b
 
 - Installed the Lefthook pre-commit hook in an isolated proof repository. A normal Git commit returned exit 1 after TypeScript reported `floor-proof.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.` Git created no commit. The probe was removed.
 - Sent `git commit --no-verify` as a shell event to the configured agent handlers. Codex and Claude Code returned exit 2 with `Blocked hook bypass.` Cursor returned `permission: deny`. Pi returned `block: true`.
-- Shell handler checks use the harness event shape. A live Codex session needs to trust the new project hook before it can enforce the denial.
+- Codex 0.172.0 ran the exact shipped hook in a disposable trusted project with a loopback model fixture. The shell tool returned `Command blocked by PreToolUse hook: Blocked hook bypass.` Git kept the same HEAD and the test file stayed staged.
 
 ## Navigation batch
 
@@ -22,6 +22,12 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Public and course picks share filter adjustment. Explicit links keep their original validation rules.
 - The independent review compared 2,448 cases with the previous resolver and picker. The final batch passed 144 Vitest tests and 77 course checks.
 
+## Course source route batch
+
+- The course source module owns outbound URLs and incoming allowlist keys. UI, runtime, and the paired source checker use it.
+- Independent review compared 462 request cases with the prior routing. The paired source checker passed with a synthetic bundle and no directory exposure.
+- Shared verification passed 146 Vitest tests and 77 course checks.
+
 ## Active
 
-- Consolidate course source routes, then remove duplicate catalogue, scene, and UI representations.
+- Derive region and system types from their owners. Give common scene controls and renderer state a direct dependency path.

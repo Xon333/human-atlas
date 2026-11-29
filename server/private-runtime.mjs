@@ -7,6 +7,7 @@ import {constants} from 'node:fs';
 import {open, realpath, stat} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {hasControlCharacters, validateCourseOverlay} from '../app/course.ts';
+import {courseSourceRequestKey, courseSourceUrl} from '../app/course-sources.ts';
 import {approvedBuildFile, privateJson} from '../scripts/private-build-guard.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -142,13 +143,18 @@ export async function openContainedFile(root, relative, extensions) {
 function boundSources(course) {
   const sources = new Map();
   for (const [id, binding] of Object.entries(course.noteBindings)) {
-    const base = `/api/course/sources/${encodeURIComponent(id)}`;
-    sources.set(`${base}/pdf`, {path: binding.courseSource.path, kind: 'pdf'});
+    sources.set(courseSourceUrl(id, {kind: 'pdf'}), {path: binding.courseSource.path, kind: 'pdf'});
     binding.figures.forEach((figure, index) =>
-      sources.set(`${base}/figure/${index}`, {path: figure.path, kind: 'figure'}),
+      sources.set(courseSourceUrl(id, {kind: 'figure', index}), {
+        path: figure.path,
+        kind: 'figure',
+      }),
     );
     if (binding.capture)
-      sources.set(`${base}/capture`, {path: binding.capture.path, kind: 'capture'});
+      sources.set(courseSourceUrl(id, {kind: 'capture'}), {
+        path: binding.capture.path,
+        kind: 'capture',
+      });
   }
   return sources;
 }
@@ -391,14 +397,8 @@ export async function createPrivateServer(options = {}) {
           );
           return;
         }
-        // Decode only for routing, then re-encode the single binding key exactly as the allowlist does.
-        const match = /^\/api\/course\/sources\/([^/]+)\/(pdf|capture|figure\/\d+)$/.exec(
-          req.url.split('?')[0],
-        );
-        const key = match
-          ? `/api/course/sources/${encodeURIComponent(decodeURIComponent(match[1]))}/${match[2]}`
-          : '';
-        const source = state.sources.get(key);
+        const key = courseSourceRequestKey(req.url.split('?')[0]);
+        const source = key && state.sources.get(key);
         if (!source) {
           errorResponse(res, 404, 'SOURCE_NOT_FOUND', req.method === 'HEAD');
           return;

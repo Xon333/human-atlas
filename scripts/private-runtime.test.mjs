@@ -11,7 +11,7 @@ import {
   gitBlobSha,
 } from '../server/private-runtime.mjs';
 import {createCourseFixture} from './course-fixture.mjs';
-import {courseSourceUrl} from '../app/course-navigation.ts';
+import {courseSourceUrl} from '../app/course-sources.ts';
 import {spaceoRoute, validateSpaceOPath, validateCourseOverlay} from '../app/course.ts';
 
 const PDF = Buffer.from('%PDF-1.4\nSynthetic PDF bytes for range checks only.\n');
@@ -340,11 +340,13 @@ test('exact encoded binding keys round-trip from the shared source helper', asyn
     for (const entry of [...course.concepts, ...course.selections, ...course.unmappedObjectives])
       entry.noteBindingIds = [id];
     await replaceCourse(f, course);
-    const route = courseSourceUrl(id, 'pdf', {page: 7});
+    const route = courseSourceUrl(id, {kind: 'pdf', page: 7});
     assert.ok(route.endsWith('#page=7'));
-    const response = await fetch(f.url + route);
-    assert.equal(response.status, 200, id);
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), PDF);
+    for (const path of [route, `/api/course/sources/${encodeURIComponent(id)}/pdf`]) {
+      const response = await fetch(f.url + path);
+      assert.equal(response.status, 200, id);
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()), PDF);
+    }
   }
 });
 

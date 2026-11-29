@@ -15,8 +15,8 @@ import type {
   Laterality,
 } from './course';
 import {RegionControls} from './region-controls';
-import {matchesSearch, sourcePdfLabel} from './search';
-import {noteSourceLinks} from './course-navigation';
+import {matchesSearch} from './search';
+import {courseSourceUrl, noteSourceLinks, sourcePdfLabel} from './course-sources';
 
 const SIDES: Record<Laterality, string> = {
   right: 'Desno',
@@ -215,7 +215,6 @@ function SourceLinks({
         const binding = course.noteBindings[id];
         if (!binding) return null;
         const {native, browser, heading} = noteSourceLinks(binding.note, links);
-        const base = `/api/course/sources/${encodeURIComponent(id)}`;
         return (
           <div className="course-source-binding" key={id}>
             <span className="source-heading">{heading}</span>
@@ -231,7 +230,7 @@ function SourceLinks({
                 </a>
               )}
               <a
-                href={`${base}/pdf#page=${binding.courseSource.page}`}
+                href={courseSourceUrl(id, {kind: 'pdf', page: binding.courseSource.page})}
                 target="_blank"
                 rel="noreferrer"
               >
@@ -240,7 +239,7 @@ function SourceLinks({
               </a>
               {binding.figures.map((figure, index) => (
                 <a
-                  href={`${base}/figure/${index}`}
+                  href={courseSourceUrl(id, {kind: 'figure', index})}
                   key={figure.path}
                   target="_blank"
                   rel="noreferrer"
@@ -253,7 +252,7 @@ function SourceLinks({
               {binding.capture && (
                 <a
                   className="capture-link"
-                  href={`${base}/capture`}
+                  href={courseSourceUrl(id, {kind: 'capture'})}
                   target="_blank"
                   rel="noreferrer"
                 >

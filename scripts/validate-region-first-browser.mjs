@@ -5,14 +5,13 @@ import {once} from 'node:events';
 import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {parseAtlasLink, resolveAtlasLink, serializeAtlasLink} from '../app/course-navigation.ts';
 import {
-  parseAtlasLink,
-  resolveAtlasLink,
-  serializeAtlasLink,
+  COURSE_SOURCE_PREFIX,
   obsidianUrl,
   spaceoSourceUrl,
   courseSourceUrl,
-} from '../app/course-navigation.ts';
+} from '../app/course-sources.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const geometryPath = (url) => /\/models\/[^/]+\.bin(?:\.gz)?$/.test(new URL(url).pathname);
@@ -622,11 +621,11 @@ export async function checkRegionFirst({
           } catch {
             /* Other bound sources still work. */
           }
-          hrefs.push(courseSourceUrl(id, 'pdf', {page: binding.courseSource.page}));
+          hrefs.push(courseSourceUrl(id, {kind: 'pdf', page: binding.courseSource.page}));
           binding.figures.forEach((figure, index) =>
-            hrefs.push(courseSourceUrl(id, 'figure', {index})),
+            hrefs.push(courseSourceUrl(id, {kind: 'figure', index})),
           );
-          if (binding.capture) hrefs.push(courseSourceUrl(id, 'capture'));
+          if (binding.capture) hrefs.push(courseSourceUrl(id, {kind: 'capture'}));
           return hrefs;
         });
         const hrefs = await page
@@ -640,7 +639,7 @@ export async function checkRegionFirst({
         if (sourceHead)
           for (const href of new Set(
             hrefs
-              .filter((href) => href.startsWith('/api/course/sources/'))
+              .filter((href) => href.startsWith(COURSE_SOURCE_PREFIX))
               .map((href) => href.split('#')[0]),
           )) {
             const response = await page.request.head(new URL(href, home).href);

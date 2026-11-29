@@ -19,6 +19,8 @@ flowchart TD
   CourseClient --> Contract
   CourseClient --> Runtime["Private runtime over HTTP"]
   Runtime --> Contract
+  UI --> SourceLinks["Course source URLs"]
+  Runtime --> SourceLinks
   Runtime --> Sources["Registered source files"]
   Runtime --> Public["Built public assets"]
   Producer["SpaceO course producer"] --> Runtime
@@ -37,6 +39,7 @@ flowchart TD
 | [Study regions](../../app/study-region.ts) and [camera views](../../app/camera-views.ts) | The domain rules define side, layer, source-side exceptions, and camera labels. The camera position remains in the renderer. |
 | [Course contract](../../app/course.ts) | The decoder checks a generated v1 snapshot against the exact catalogue. It preserves authored targets, surrounding regions, source evidence, and unmapped objectives. |
 | [Course client](../../app/course-client.ts) | The browser loads a private runtime snapshot for the current catalogue and verifies exact fetched bytes where Web Crypto is available. |
+| [Course source links](../../app/course-sources.ts) | Exact note returns, browser source URLs, and normalized private source keys. |
 | [Navigation](../../app/course-navigation.ts) and [page](../../app/page.tsx) | The hash records shareable navigation state. The resolver determines valid requests and scopes. The page owns history updates, panel state, and session preferences. |
 | [UI components](../../components/ui) and [study panels](../../app/course-ui.tsx) | Base UI wrappers own shared primitives. Public and course panels own their display order, labels, and teaching disclosures. |
 | [Scene projection](../../app/scene-scope.ts) and [renderer](../../app/scene-renderer.tsx) | Projection selects required chunk descriptors. One renderer lifetime owns its controls, GPU resources, requests, picking, and cleanup. |

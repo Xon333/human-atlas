@@ -13,11 +13,15 @@ import {
   parseAtlasLink,
   serializeAtlasLink,
   resolveAtlasLink,
+} from '../app/course-navigation.ts';
+import {
+  CourseSourceLinkError,
+  courseSourceRequestKey,
   obsidianUrl,
   spaceoSourceUrl,
   courseSourceUrl,
   noteSourceLinks,
-} from '../app/course-navigation.ts';
+} from '../app/course-sources.ts';
 
 let checks = 0;
 function test(name, run) {
@@ -335,7 +339,7 @@ test('configured existing web note routes preserve exact headings under their ba
     'https://user:secret@example.invalid',
     '/source?token=123',
   ])
-    assert.throws(() => spaceoSourceUrl(route, base), AtlasLinkError);
+    assert.throws(() => spaceoSourceUrl(route, base), CourseSourceLinkError);
   for (const invalid of [
     'Notes/%2E%2E/secret.md',
     '/Notes/source.md',
@@ -345,18 +349,21 @@ test('configured existing web note routes preserve exact headings under their ba
 });
 test('asset links use binding-key allowlists and exact PDF page anchors', () => {
   assert.equal(
-    courseSourceUrl('sample', 'pdf', {page: 7}),
+    courseSourceUrl('sample', {kind: 'pdf', page: 7}),
     '/api/course/sources/sample/pdf#page=7',
   );
-  assert.equal(courseSourceUrl('sample', 'figure'), '/api/course/sources/sample/figure/0');
   assert.equal(
-    courseSourceUrl('sample', 'figure', {index: 2}),
+    courseSourceUrl('sample', {kind: 'figure', index: 0}),
+    '/api/course/sources/sample/figure/0',
+  );
+  assert.equal(
+    courseSourceUrl('sample', {kind: 'figure', index: 2}),
     '/api/course/sources/sample/figure/2',
   );
-  assert.equal(courseSourceUrl('sample', 'capture'), '/api/course/sources/sample/capture');
-  assert.throws(() => courseSourceUrl('..', 'pdf'), /binding ID/);
-  assert.throws(() => courseSourceUrl('sample', 'figure', {index: -1}), /index/);
-  assert.throws(() => courseSourceUrl('sample', 'capture', {page: 1}), /page/);
+  assert.equal(courseSourceUrl('sample', {kind: 'capture'}), '/api/course/sources/sample/capture');
+  assert.equal(courseSourceRequestKey('/api/course/sources/../pdf'), null);
+  assert.throws(() => courseSourceUrl('sample', {kind: 'figure', index: -1}), /index/);
+  assert.throws(() => courseSourceUrl('sample', {kind: 'pdf', page: 0}), /page/);
 });
 
 test('canonical note return preserves its own exact path and heading and suppresses legacy Reader links', () => {

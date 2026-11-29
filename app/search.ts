@@ -23,12 +23,3 @@ export function searchRank(query: string, values: readonly (string | undefined)[
   if (labels.some((value) => value === normalized)) return 0;
   return labels.some((value) => value.startsWith(normalized)) ? 1 : 2;
 }
-
-/** Physical PDF page, not the book's printed page number. No URL/path is inferred. */
-export function sourcePdfLabel(path: string, page: number): string {
-  const filename = path
-    .split('/')
-    .pop()!
-    .replace(/\.pdf$/i, '');
-  return `${filename} · fizična str. ${page}`;
-}
