@@ -1,6 +1,6 @@
 // Run with Node >=22.13: node --experimental-strip-types scripts/validate-course.mjs
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {gitBlobSha} from '../server/git-blob.mjs';
 import {createCourseFixture} from './course-fixture.mjs';
 import {
   CourseValidationError,
@@ -45,10 +45,7 @@ function rejectCourse(name, change, pattern) {
 }
 function repin(f) {
   const bytes = Buffer.from(JSON.stringify(f.atlas) + '\n');
-  f.catalogBlobSha = createHash('sha1')
-    .update(`blob ${bytes.length}\0`)
-    .update(bytes)
-    .digest('hex');
+  f.catalogBlobSha = gitBlobSha(bytes);
   f.course.catalog.gitBlobSha = f.catalogBlobSha;
 }
 

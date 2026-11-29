@@ -1,15 +1,12 @@
+import {gitBlobSha} from '../server/git-blob.mjs';
 import {test} from 'vitest';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import http from 'node:http';
 import {mkdtemp, mkdir, writeFile, rename, rm, symlink, unlink} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import {
-  createPrivateServer,
-  runtimeConfig,
-  parseRange,
-  gitBlobSha,
-} from '../server/private-runtime.mjs';
+import {createPrivateServer, runtimeConfig, parseRange} from '../server/private-runtime.mjs';
 import {createCourseFixture} from './course-fixture.mjs';
 import {courseSourceUrl} from '../app/course-sources.ts';
 import {spaceoRoute, validateSpaceOPath, validateCourseOverlay} from '../app/course.ts';
@@ -17,6 +14,7 @@ import {spaceoRoute, validateSpaceOPath, validateCourseOverlay} from '../app/cou
 const PDF = Buffer.from('%PDF-1.4\nSynthetic PDF bytes for range checks only.\n');
 async function fixture(t, {enabled = true, mutate} = {}) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'atlas-runtime-test-'));
+  t.onTestFinished(() => rm(temporary, {recursive: true, force: true}));
   const repoRoot = path.join(temporary, 'atlas');
   const sourceRoot = path.join(temporary, 'sources');
   const distRoot = path.join(repoRoot, 'dist');
@@ -61,14 +59,16 @@ async function fixture(t, {enabled = true, mutate} = {}) {
     ...config,
     onError: (error) => errors.push(error.message),
   });
+  t.onTestFinished(
+    () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+  );
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
-  });
-  t.onTestFinished(async () => {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-    await rm(temporary, {recursive: true, force: true});
   });
   return {
     ...data,
@@ -104,6 +104,21 @@ function rawRequest(f, requestPath, headers = {}) {
       .on('error', reject);
   });
 }
+
+test('Node computes the same exact blob identities as Git', () => {
+  for (const bytes of [
+    Buffer.alloc(0),
+    Buffer.from('živa struktura\n'),
+    Buffer.from([0, 255, 128, 13, 10]),
+    createCourseFixture().catalogBytes,
+  ]) {
+    const expected = execFileSync('git', ['hash-object', '--stdin'], {
+      input: bytes,
+      encoding: 'utf8',
+    }).trim();
+    assert.equal(gitBlobSha(bytes), expected);
+  }
+});
 
 test('runtime settings default to loopback and reject unsafe/path or URL configuration', () => {
   const config = runtimeConfig({});

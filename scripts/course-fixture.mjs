@@ -1,5 +1,5 @@
 // Public synthetic fixture. No SpaceO terms, captures, course labels, or teaching assets.
-import {createHash} from 'node:crypto';
+import {gitBlobSha} from '../server/git-blob.mjs';
 import {spaceoRoute} from '../app/course.ts';
 
 export function createCourseFixture() {
@@ -37,10 +37,7 @@ export function createCourseFixture() {
   };
   const rawCatalog = JSON.stringify(atlas) + '\n';
   const catalogBytes = Buffer.from(rawCatalog);
-  const catalogBlobSha = createHash('sha1')
-    .update(`blob ${catalogBytes.length}\0`)
-    .update(catalogBytes)
-    .digest('hex');
+  const catalogBlobSha = gitBlobSha(catalogBytes);
   const notePath = 'Notes/Example/Živ test (sample).md';
   const heading = "Členitev: 'sample' (A)";
   const pdfPath = 'Notes/Example/source.pdf';

@@ -282,6 +282,21 @@ function source(
   return result;
 }
 
+function orderedMeshUnion(
+  ids: string[],
+  members: (id: string) => readonly string[],
+  verifyMesh?: (id: string) => void,
+): Set<string> {
+  const union = new Set<string>();
+  for (const id of ids) {
+    for (const mesh of members(id)) {
+      verifyMesh?.(mesh);
+      union.add(mesh);
+    }
+  }
+  return union;
+}
+
 /** Validate a generated snapshot against the actual catalogue; never accept authored terms as a snapshot.
  * The runtime supplies the Git blob SHA-1 computed over exact catalogue bytes. A browser can also
  * compute it with Web Crypto; an HTTP LAN browser relies on the trusted runtime and these membership checks.
@@ -366,12 +381,11 @@ export function validateCourseOverlay(
       );
     return item.evidence as Evidence;
   };
-  const conceptIds = new Set<string>();
-  const concepts = list(course.concepts, 'concepts').map((raw) => {
+  const taughtConcepts = new Map<string, CourseConcept>();
+  for (const raw of list(course.concepts, 'concepts')) {
     const item = object(raw, 'Course concept');
     const id = text(item.id, 'Course concept.id');
-    requireValue(!conceptIds.has(id), `Duplicate course concept ${id}`);
-    conceptIds.add(id);
+    requireValue(!taughtConcepts.has(id), `Duplicate course concept ${id}`);
     const original = catalogueConcepts.get(id);
     requireValue(original, `Unknown catalogue concept ${id}`);
     const name = text(item.name, `${id}.name`);
@@ -384,15 +398,15 @@ export function validateCourseOverlay(
       elements.every((element) => meshIds.has(element)),
       `${id}: unknown mesh ID`,
     );
-    return {
+    taughtConcepts.set(id, {
       id,
       name,
       elements,
       labels: labels(item.labels, id),
       laterality: laterality(item.laterality, id),
       noteBindingIds: bindingIds(item.noteBindingIds, id),
-    };
-  });
+    });
+  }
   const selectedConcepts = new Set<string>();
   const selectionIds = new Set<string>();
   const selections = list(course.selections, 'selections').map((raw) => {
@@ -401,20 +415,15 @@ export function validateCourseOverlay(
     requireValue(!selectionIds.has(id), `Duplicate selection ${id}`);
     selectionIds.add(id);
     const ids = strings(item.conceptIds, `${id}.conceptIds`);
-    const expectedElements: string[] = [];
-    const seen = new Set<string>();
-    for (const conceptId of ids) {
-      requireValue(conceptIds.has(conceptId), `${id}: unknown course concept ${conceptId}`);
+    const expectedElements = orderedMeshUnion(ids, (conceptId) => {
+      const concept = taughtConcepts.get(conceptId);
+      requireValue(concept, `${id}: unknown course concept ${conceptId}`);
       selectedConcepts.add(conceptId);
-      for (const element of catalogueConcepts.get(conceptId)!.elements)
-        if (!seen.has(element)) {
-          seen.add(element);
-          expectedElements.push(element);
-        }
-    }
+      return concept.elements;
+    });
     const elements = strings(item.elements, `${id}.elements`);
     requireValue(
-      equalList(elements, expectedElements),
+      equalList(elements, [...expectedElements]),
       `${id}: selection meshes must be the ordered, deduplicated concept union`,
     );
     const noteBindingIds = bindingIds(item.noteBindingIds, id);
@@ -422,26 +431,22 @@ export function validateCourseOverlay(
     if (item.region !== undefined) {
       const input = object(item.region, `${id}.region`);
       const regionConcepts = strings(input.conceptIds, `${id}.region.conceptIds`);
-      const expected: string[] = [];
-      const seen = new Set<string>();
-      for (const key of regionConcepts) {
-        const concept = catalogueConcepts.get(key);
-        requireValue(concept, `${id}: unknown regional catalogue concept ${key}`);
-        for (const mesh of concept.elements) {
-          requireValue(meshIds.has(mesh), `${id}: unknown regional mesh ${mesh}`);
-          if (!seen.has(mesh)) {
-            seen.add(mesh);
-            expected.push(mesh);
-          }
-        }
-      }
+      const expected = orderedMeshUnion(
+        regionConcepts,
+        (key) => {
+          const concept = catalogueConcepts.get(key);
+          requireValue(concept, `${id}: unknown regional catalogue concept ${key}`);
+          return concept.elements;
+        },
+        (mesh) => requireValue(meshIds.has(mesh), `${id}: unknown regional mesh ${mesh}`),
+      );
       const regionMeshes = strings(input.elements, `${id}.region.elements`);
       requireValue(
-        equalList(regionMeshes, expected),
+        equalList(regionMeshes, [...expected]),
         `${id}: regional meshes must match their catalogue union`,
       );
       requireValue(
-        elements.every((mesh) => seen.has(mesh)),
+        elements.every((mesh) => expected.has(mesh)),
         `${id}: region must contain every taught target`,
       );
       requireValue(
@@ -474,7 +479,7 @@ export function validateCourseOverlay(
     };
   });
   requireValue(
-    selectedConcepts.size === conceptIds.size,
+    selectedConcepts.size === taughtConcepts.size,
     'Some course concepts are unused by selections',
   );
   const objectiveIds = new Set<string>();
@@ -552,7 +557,7 @@ export function validateCourseOverlay(
       },
     },
     noteBindings: bindings,
-    concepts,
+    concepts: [...taughtConcepts.values()],
     selections,
     unmappedObjectives,
   };

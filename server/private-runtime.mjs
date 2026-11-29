@@ -2,7 +2,7 @@
 import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {createHash} from 'node:crypto';
+import {gitBlobSha} from './git-blob.mjs';
 import {constants} from 'node:fs';
 import {open, realpath, stat} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
@@ -37,9 +37,6 @@ const SOURCE_EXTENSIONS = {
   capture: new Set(['.txt', '.md']),
 };
 
-export function gitBlobSha(bytes) {
-  return createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-}
 function inside(root, filename) {
   const relative = path.relative(root, filename);
   return (

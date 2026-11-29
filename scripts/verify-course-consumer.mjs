@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {gitBlobSha} from '../server/git-blob.mjs';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -32,10 +33,7 @@ const [catalogRaw, snapshotRaw] = await Promise.all([
 ]);
 const atlas = JSON.parse(catalogRaw);
 const snapshot = JSON.parse(snapshotRaw);
-const catalogSha = createHash('sha1')
-  .update(`blob ${catalogRaw.length}\0`)
-  .update(catalogRaw)
-  .digest('hex');
+const catalogSha = gitBlobSha(catalogRaw);
 const course = validateCourseOverlay(snapshot, atlas, catalogSha);
 const receipt = JSON.parse(await readFile(path.join(root, 'manifest.json'), 'utf8'));
 assert.equal(

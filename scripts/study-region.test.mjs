@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'vitest';
 import {readFile} from 'node:fs/promises';
+import {gitBlobSha} from '../server/git-blob.mjs';
 import {createCourseFixture} from './course-fixture.mjs';
 import {validateCourseOverlay} from '../app/course.ts';
 import {parseAtlasLink, serializeAtlasLink, resolveAtlasLink} from '../app/course-navigation.ts';
@@ -43,6 +44,31 @@ test('regional view remains an optional, backwards-compatible course extension',
     'Adding context never manufactures taught terms',
   );
 });
+test('taught and regional unions preserve first occurrence under overlapping concept order', () => {
+  const f = fixture();
+  const [pair, midline, extra] = f.atlas.concepts;
+  midline.elements = ['sample-right', 'sample-midline'];
+  f.course.concepts[1].elements = [...midline.elements];
+  const blob = gitBlobSha(Buffer.from(JSON.stringify(f.atlas)));
+  f.course.catalog.gitBlobSha = blob;
+  const selection = f.course.selections[0];
+
+  for (const {taught, expected} of [
+    {taught: [pair.id, midline.id], expected: ['sample-left', 'sample-right', 'sample-midline']},
+    {taught: [midline.id, pair.id], expected: ['sample-right', 'sample-midline', 'sample-left']},
+  ]) {
+    selection.conceptIds = taught;
+    selection.elements = expected;
+    selection.region.conceptIds = [extra.id, ...taught];
+    selection.region.elements = ['sample-explorer', ...expected];
+    const decoded = validateCourseOverlay(f.course, f.atlas, blob).selections[0];
+    assert.deepEqual(decoded.elements, expected);
+    assert.deepEqual(decoded.region.elements, ['sample-explorer', ...expected]);
+  }
+  selection.elements = ['sample-midline', 'sample-right', 'sample-left'];
+  assert.throws(() => validateCourseOverlay(f.course, f.atlas, blob), /ordered, deduplicated/);
+});
+
 test('regional navigation labels are optional and do not replace teaching labels', () => {
   const f = fixture(),
     originalLabel = f.course.selections[0].label;

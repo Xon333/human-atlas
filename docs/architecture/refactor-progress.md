@@ -35,6 +35,13 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Oxlint rejected a TypeScript value import cycle through the application path alias with `import(no-cycle)`, exit 1.
 - Independent review compared 1,790 region lookup and picker cases. Shared verification passed 147 Vitest tests and 77 course checks.
 
+## Course validation batch
+
+- One ordered mesh union serves taught membership and regional context. Each claim keeps its own validation message and boundary.
+- The runtime and Node checkers use one Git blob hash. The test compares it to `git hash-object`.
+- Independent review matched 684 cases with the previous validator. Both standalone consumer checks passed with a synthetic bundle. Shared verification passed 149 Vitest tests and 77 course checks.
+
 ## Active
 
-- Reuse ordered mesh union and exact Node catalogue hashing across the course consumer and checkers.
+- Keep parsed catalogues with their fetched bytes. Bind each private client result to the catalogue that it verified.
+- Remove temporary authored overlay serialization from the private bundle exporter.
