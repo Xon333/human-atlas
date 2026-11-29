@@ -2,9 +2,7 @@ name: Atlas integration validation
 on:
   push:
     branches: [main]
-    paths: ['app/**', 'components/**', 'hooks/**', 'lib/**', 'scripts/**', 'server/**', 'web/**', 'public/**', 'package*.json', 'tsconfig.json', 'vite.config.ts', 'vercel.json', '.github/workflows/regional-review.yml']
   pull_request:
-    paths: ['app/**', 'components/**', 'hooks/**', 'lib/**', 'scripts/**', 'server/**', 'web/**', 'public/**', 'package*.json', 'tsconfig.json', 'vite.config.ts', 'vercel.json', '.github/workflows/regional-review.yml']
 permissions:
   contents: read
 concurrency:
@@ -24,15 +22,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: |
-          npm run check
-          npm run test:search
-          npm run test:course
-          npm run test:runtime
-          npm run test:geometry
-          npm run test:scene
-          npm run test:regions
-          npm run test:loading
-          node scripts/validate-atlas.mjs
-          node scripts/validate-interactions.mjs
-          npm run build
+      - run: npm run verify
+      - run: python3 -B -m unittest discover -s scripts -p test_export_course.py
+      - run: node scripts/validate-atlas.mjs
+      - run: node --experimental-strip-types scripts/validate-interactions.mjs
+      - run: npm run build

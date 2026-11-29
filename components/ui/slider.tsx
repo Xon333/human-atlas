@@ -1,6 +1,6 @@
-import { Slider as SliderPrimitive } from '@base-ui/react/slider';
+import {Slider as SliderPrimitive} from '@base-ui/react/slider';
 
-import { cn } from '@/lib/utils';
+import {cn} from '@/lib/utils';
 
 function Slider({
   className,
@@ -37,7 +37,7 @@ function Slider({
             className="bg-primary select-none data-horizontal:h-full data-vertical:w-full"
           />
         </SliderPrimitive.Track>
-        {Array.from({ length: _values.length }, (_, index) => (
+        {Array.from({length: _values.length}, (_, index) => (
           <SliderPrimitive.Thumb
             data-slot="slider-thumb"
             key={index}
@@ -49,4 +49,4 @@ function Slider({
   );
 }
 
-export { Slider };
+export {Slider};

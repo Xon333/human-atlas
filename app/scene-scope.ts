@@ -1,19 +1,36 @@
-import type {Atlas,SceneState} from './anatomy';
-/** Render-only projection. The original catalogue remains the course/link authority. */
-export function requestedGeometry(state:SceneState):string[]|undefined {
-  const scope=state.scope??(state.context?.length?state.context:undefined);
-  if(scope===undefined)return undefined; // Preserve complete Explorer behavior.
-  return [...new Set([...scope,...(state.context??[]),...state.selected])].sort();
+import type {Atlas, Part} from './anatomy';
+import type {SceneState} from './scene-state';
+
+export interface SceneGeometry {
+  parts: readonly Part[];
+  chunks: readonly {
+    source: Atlas['chunks'][number];
+    partIndices: readonly number[];
+  }[];
 }
-export function projectGeometry(atlas:Atlas,requested:string[]|undefined):Atlas {
-  if(requested===undefined)return atlas;
-  const ids=new Set(requested),parts=atlas.parts.filter(part=>ids.has(part.id));
-  if(parts.length===atlas.parts.length)return atlas;
-  const oldChunks=[...new Set(parts.map(part=>part.chunk))].sort((a,b)=>a-b);
-  const remap=new Map(oldChunks.map((old,index)=>[old,index]));
-  // Chunk URLs, sizes, byte offsets, coordinates and geometry precision are unchanged.
-  // The existing loader merges only these parts and releases the source chunk buffer.
-  return {...atlas,parts:parts.map(part=>({...part,chunk:remap.get(part.chunk)!})),
-    chunks:oldChunks.map(index=>atlas.chunks[index]),
-    triangles:parts.reduce((sum,part)=>sum+part.indexCount/3,0)};
+
+export function requestedGeometry(state: SceneState): string[] | undefined {
+  const scope = state.scope ?? (state.context?.length ? state.context : undefined);
+  if (scope === undefined) return undefined; // Explorer loads the complete atlas.
+  return [...new Set([...scope, ...(state.context ?? []), ...state.selected])].sort();
+}
+
+/** Group renderer indices by original chunk. Keep every source descriptor intact. */
+export function projectGeometry(atlas: Atlas, requested: string[] | undefined): SceneGeometry {
+  const ids = requested === undefined ? null : new Set(requested);
+  const visibleParts = ids ? atlas.parts.filter((part) => ids.has(part.id)) : atlas.parts;
+  const wholeAtlas = visibleParts.length === atlas.parts.length;
+  const parts = wholeAtlas ? atlas.parts : visibleParts;
+  const byChunk = new Map<number, number[]>();
+  parts.forEach((part, index) => {
+    const indices = byChunk.get(part.chunk);
+    if (indices) indices.push(index);
+    else byChunk.set(part.chunk, [index]);
+  });
+  const chunkIndices = wholeAtlas ? atlas.chunks.keys() : [...byChunk.keys()].sort((a, b) => a - b);
+  const chunks = Array.from(chunkIndices, (index) => ({
+    source: atlas.chunks[index],
+    partIndices: byChunk.get(index) ?? [],
+  }));
+  return {parts, chunks};
 }

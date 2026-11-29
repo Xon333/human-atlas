@@ -144,23 +144,33 @@ def canonical_note_url(value, heading):
     return value
 
 
-def bind_sources(root, bindings):
+def project_note(binding_id, note, markdown, heading, canonical_url):
+    matches = headings(markdown).count(unicodedata.normalize("NFC", heading))
+    require(matches == 1, f"{binding_id}: missing or ambiguous note heading: {heading}")
+    return {
+        "path": note["path"],
+        "heading": note["heading"],
+        "route": route(note["path"], heading=note["heading"]),
+        "canonicalUrl": canonical_note_url(canonical_url, heading),
+    }
+
+
+def bind_sources(root, bindings, *, verified_notes=None, capture_paths=None):
     result = {}
     for binding_id, raw in object_value(bindings, "noteBindings").items():
         text(binding_id, "binding ID")
         binding = object_value(raw, f"binding {binding_id}")
         note = object_value(binding.get("note"), f"{binding_id}.note")
-        note_file = local_file(root, note.get("path"), f"{binding_id}.note")
-        require(note_file.suffix == ".md", f"{binding_id}.note: expected Markdown")
-        heading = text(note.get("heading"), f"{binding_id}.heading")
-        matches = headings(note_file.read_text(encoding="utf-8")).count(
-            unicodedata.normalize("NFC", heading)
-        )
-        require(matches == 1, f"{binding_id}: missing or ambiguous note heading: {heading}")
-        canonical = canonical_note_url(note.get("canonicalUrl"), heading)
-        bound = {
-            "note": {"path": note["path"], "heading": heading, "route": route(note["path"], heading=heading), "canonicalUrl": canonical}
-        }
+        if verified_notes is None:
+            note_file = local_file(root, note.get("path"), f"{binding_id}.note")
+            require(note_file.suffix == ".md", f"{binding_id}.note: expected Markdown")
+            heading = text(note.get("heading"), f"{binding_id}.heading")
+            bound_note = project_note(
+                binding_id, note, note_file.read_text(encoding="utf-8"), heading, note.get("canonicalUrl")
+            )
+        else:
+            bound_note = verified_notes[binding_id]
+        bound = {"note": bound_note}
         source = object_value(binding.get("courseSource"), f"{binding_id}.courseSource")
         source_file = local_file(root, source.get("path"), f"{binding_id}.courseSource", exported_pdf=True)
         require(source_file.suffix.lower() == ".pdf", f"{binding_id}.courseSource: expected a PDF")
@@ -178,14 +188,17 @@ def bind_sources(root, bindings):
             bound["figures"].append({**figure, "route": route(figure["path"])})
         if "capture" in binding:
             capture = object_value(binding["capture"], f"{binding_id}.capture")
-            capture_file = local_file(root, capture.get("path"), f"{binding_id}.capture")
+            capture_path = capture.get("path")
+            if capture_paths is not None:
+                capture_path = capture_paths[capture_path]
+            capture_file = local_file(root, capture_path, f"{binding_id}.capture")
             excerpt = text(capture.get("quote"), f"{binding_id}.capture.quote")
             require(
                 excerpt in capture_file.read_text(encoding="utf-8"),
                 f"{binding_id}: emphasis quotation is missing from its original capture",
             )
             # The export needs the source route, not a second copy of the capture.
-            bound["capture"] = {"path": capture["path"], "route": route(capture["path"])}
+            bound["capture"] = {"path": capture_path, "route": route(capture_path)}
         result[binding_id] = bound
     require(bool(result), "noteBindings: cannot be empty")
     return result
@@ -259,6 +272,12 @@ def build_export(root, course_path, catalog_path):
     except ValueError as exc:
         raise CourseError("The authored course input must be inside source root") from exc
     course_raw, course = json_bytes(course_path)
+    return project_export(
+        course, catalog_path, relative_input, course_raw, lambda bindings: bind_sources(root, bindings)
+    )
+
+
+def project_export(course, catalog_path, relative_input, course_raw, source_bindings):
     object_value(course, "course")
     require(course.get("schemaVersion") == 1, "Unsupported course schemaVersion")
     for key in ("courseId", "label", "locale", "scopeNote"):
@@ -293,7 +312,7 @@ def build_export(root, course_path, catalog_path):
         require(part_id not in part_ids, f"Duplicate catalogue mesh ID: {part_id}")
         part_ids.add(part_id)
 
-    bindings = bind_sources(root, course.get("noteBindings"))
+    bindings = source_bindings(course.get("noteBindings"))
     terms = object_value(course.get("terms"), "terms")
     require(bool(terms), "terms: cannot be empty")
     exported_concepts = []
@@ -454,7 +473,7 @@ def check_media(data, mime, kind):
                'figure': {'image/png', 'image/jpeg', 'image/webp', 'image/gif'}}
     require(mime in allowed[kind], f'{kind}: unsupported MIME')
     if mime.startswith('text/'):
-        data.decode('utf-8')
+        return data.decode('utf-8')
     elif mime == 'application/pdf':
         require(data.startswith(b'%PDF-'), 'Invalid PDF signature')
     elif mime == 'image/png':
@@ -488,7 +507,6 @@ def produce(manifest, catalog, output, reader=fetch_source, manifest_sha256=None
     checked_bytes(course_entry, course_raw)
     course = json.loads(course_raw)
     require(set(returns) == set(course['noteBindings']), 'Canonical note-return bindings differ')
-    original_notes = {}
     output = Path(output).absolute()
     repo = Path(__file__).resolve().parents[1]
     require(not output.resolve().is_relative_to(repo), 'Private output must remain outside the repository')
@@ -496,12 +514,12 @@ def produce(manifest, catalog, output, reader=fetch_source, manifest_sha256=None
     require(output.parent.is_dir(), 'Output parent must already exist')
     # A source-root-relative provenance key, not a retained second authored mapping.
     input_key = 'Notes/course-input.json'
-    used, files, note_links = set(), {}, {}
+    used, files = set(), {}
     with tempfile.TemporaryDirectory(prefix='.atlas-export-', dir=output.parent) as temporary:
         scratch = Path(temporary)
         stage = scratch/'sources'
         stage.mkdir(mode=0o700)
-        note_paths, served_paths = set(), set()
+        verified_notes, capture_paths = {}, {}
         cache = {}
         for binding_id, binding in object_value(course.get('noteBindings'), 'noteBindings').items():
             items = [('note', binding['note']), ('courseSource', binding['courseSource'])]
@@ -521,7 +539,7 @@ def produce(manifest, catalog, output, reader=fetch_source, manifest_sha256=None
                 if key not in cache:
                     cache[key] = checked_bytes(entry, reader(entry))
                 data = cache[key]
-                check_media(data, entry['mime'], kind)
+                markdown = check_media(data, entry['mime'], kind)
                 used.add(key)
                 target = str(PurePosixPath(key).with_suffix('.md')) if kind == 'capture' else key
                 # Reuse the consumer's bounded relative path contract before any write.
@@ -536,12 +554,8 @@ def produce(manifest, catalog, output, reader=fetch_source, manifest_sha256=None
                 if target in files:
                     require(files[target] == entry, 'Derived source key collision')
                 files[target] = entry
-                path = stage/target
-                path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                path.write_bytes(data)
-                path.chmod(0o600)
-                item['path'] = target
                 if kind == 'note':
+                    require(relative.suffix == ".md", f"{binding_id}.note: expected Markdown")
                     returned = returns[binding_id]
                     require(returned['noteSourceId'] == key and returned['canonicalPath'] == entry['canonicalPath']
                             and returned['vaultRelativePath'] == entry['vaultRelativePath']
@@ -550,32 +564,36 @@ def produce(manifest, catalog, output, reader=fetch_source, manifest_sha256=None
                     require(returned['pageSourceId'] == binding['courseSource']['path']
                             and returned['physicalPage'] == binding['courseSource']['page'],
                             'Canonical note-return PDF identity differs')
-                    url = canonical_note_url(returned['canonicalUrl'], returned['heading'])
+                    heading = text(returned['heading'], f"{binding_id}.heading")
+                    projected = project_note(binding_id, item, markdown, heading, returned['canonicalUrl'])
+                    url = projected['canonicalUrl']
                     values = dict(parse_qsl(urlsplit(url).query))
                     require(values['vault'] == vault['id']
-                            and values['file'] == entry['vaultRelativePath'] + '#' + returned['heading'],
+                            and values['file'] == entry['vaultRelativePath'] + '#' + heading,
                             'Canonical URL differs from registered note identity')
-                    original_notes[binding_id] = dict(item)
-                    item['heading'] = returned['heading']
-                    item['canonicalUrl'] = url
-                    note_links[binding_id] = url
-                    note_paths.add(target)
+                    verified_notes[binding_id] = projected
                 else:
-                    served_paths.add(target)
+                    path = stage/target
+                    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    path.write_bytes(data)
+                    path.chmod(0o600)
+                    if kind == 'capture':
+                        capture_paths[key] = target
         require(used == set(rows), 'Manifest includes sources not registered by this course')
-        authored = stage/input_key
-        authored.parent.mkdir(parents=True, exist_ok=True)
-        authored.write_text(json.dumps(course, ensure_ascii=False), encoding='utf-8')
-        payload = build_export(stage, authored, catalog)
-        payload['sourceInput']['sha256'] = hashlib.sha256(course_raw).hexdigest()
-        for binding_id, original in original_notes.items():
-            note = payload['noteBindings'][binding_id]['note']
-            note['heading'] = original['heading']
-            note['route'] = route(original['path'], heading=original['heading'])
-        # Notes only support transient heading validation; native URLs point to canonical notes.
-        for name in note_paths - served_paths:
-            (stage/name).unlink()
-        authored.unlink()
+        # Notes and the provenance key still reserve their file paths.
+        registered_paths = {*files, input_key}
+        for name in registered_paths:
+            require(
+                all(parent.as_posix() not in registered_paths for parent in PurePosixPath(name).parents),
+                'Derived source key collision',
+            )
+        payload = project_export(
+            course, catalog, input_key, course_raw,
+            lambda bindings: bind_sources(
+                stage, bindings, verified_notes=verified_notes, capture_paths=capture_paths
+            ),
+        )
+        note_links = {binding_id: note['canonicalUrl'] for binding_id, note in verified_notes.items()}
         receipt = {'schemaVersion': 1, 'course': course_entry, 'sources': files, 'vault': vault,
                    'canonicalManifestSha256': manifest_sha256 or hashlib.sha256(json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode()).hexdigest(),
                    'noteLinks': note_links, 'catalogBlobSha': payload['catalog']['gitBlobSha'],

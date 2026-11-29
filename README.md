@@ -27,7 +27,7 @@ See [runtime configuration and scene links](docs/course-runtime.md), [regional g
 
 ## Run locally
 
-Requires Node.js 22.13 or newer. No API keys or accounts are needed.
+Requires Node.js 22.13 or newer. For development checks, use Node 22 from 22.13, Node 24, or Node 26 and later. No API keys or accounts are needed.
 
 ```sh
 npm ci
@@ -38,18 +38,11 @@ Open http://localhost:3016. To build the static site, run `npm run build`; the o
 
 ## Validate
 
-```sh
-npm run check
-node scripts/validate-atlas.mjs
-node --experimental-strip-types scripts/validate-interactions.mjs
-npm run test:course
-npm run test:geometry
-npm run test:scene
-npm run test:regions
-npm run test:loading
-npm run test:runtime
-npm run build
-```
+Run `npm run verify` before committing. It runs strict TypeScript, type-aware Oxlint, Oxfmt, and Vitest with the standalone course validator. Use `npm run format` to apply the format and the focused `test:*` commands to check individual areas.
+
+In a standalone checkout, run `npm run hooks:install` after `npm ci` to install the Lefthook pre-commit hook. Linked worktrees share Git hooks. If the main checkout has no Atlas hook, use `CI=1 npm ci` in the linked worktree and run `npm run verify` before each commit. GitHub Actions runs the same verification and adds the offline catalogue, interaction, exporter, and public build checks.
+
+The project ships a hook-bypass guard for Codex, Claude Code, Cursor, and Pi. Review and trust project hooks in the harness before use. See the [verification decision](docs/architecture/engineering-floor.md).
 
 Source checks cover exact geometry and bounded raycasts across shared buffers, GPU-frame fallback and cleanup, visible animation timing, nonoverlapping exploded layouts, search and inspection contracts, and tap-versus-drag handling. Run checks affected by the change and reuse the [recorded native acceptance](docs/NATIVE.md); no further memory comparison is scheduled.
 

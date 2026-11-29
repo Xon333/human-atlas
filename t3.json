@@ -5,7 +5,7 @@
     {
       "id": "check-atlas",
       "name": "Check Atlas",
-      "command": "t3-check -- ./ops/omv/npm.sh run check",
+      "command": "t3-check -- mise exec node@24 -- npm run verify",
       "icon": "test",
       "runOnWorktreeCreate": false
     }

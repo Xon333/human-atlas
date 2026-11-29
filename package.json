@@ -2,24 +2,30 @@
   "name": "anatomy-studio",
   "version": "0.1.0",
   "private": true,
-  "engines": {
-    "node": ">=22.13.0"
-  },
+  "license": "MIT",
+  "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 3016",
     "build": "vite build",
-    "check": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm run format:check",
     "serve:private": "node --experimental-strip-types server/private-runtime.mjs",
-    "test:search": "node --experimental-strip-types --test scripts/search.test.mjs",
-    "test:runtime": "node --experimental-strip-types --test scripts/private-runtime.test.mjs scripts/private-build-guard.test.mjs",
-    "test:course": "node --experimental-strip-types scripts/validate-course.mjs && node --experimental-strip-types --test scripts/study-region.test.mjs",
-    "test:geometry": "node --experimental-strip-types --test scripts/model-geometry.test.mjs",
-    "test:scene": "node --experimental-strip-types --test scripts/scene-frame.test.mjs",
-    "test:regions": "node --experimental-strip-types --test scripts/atlas-regions.test.mjs scripts/partition-anatomy.test.mjs scripts/region-navigation.test.mjs",
-    "test:loading": "node --experimental-strip-types --test scripts/model-download.test.mjs scripts/scene-renderer.test.mjs scripts/scene-scope.test.mjs",
+    "test:search": "vitest run scripts/search.test.mjs",
+    "test:runtime": "vitest run scripts/private-runtime.test.mjs scripts/private-build-guard.test.mjs",
+    "test:course": "node --experimental-strip-types scripts/validate-course.mjs && vitest run scripts/study-region.test.mjs",
+    "test:geometry": "vitest run scripts/model-geometry.test.mjs",
+    "test:scene": "vitest run scripts/scene-frame.test.mjs",
+    "test:regions": "vitest run scripts/atlas-regions.test.mjs scripts/partition-anatomy.test.mjs scripts/region-navigation.test.mjs",
+    "test:loading": "vitest run scripts/model-download.test.mjs scripts/scene-renderer.test.mjs scripts/scene-scope.test.mjs",
     "test:browser": "node --experimental-strip-types scripts/validate-region-first-browser.mjs",
     "test:browser:legacy": "node --experimental-strip-types scripts/validate-browser.mjs",
-    "course:links": "node --experimental-strip-types scripts/course-links.mjs"
+    "course:links": "node --experimental-strip-types scripts/course-links.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --deny-warnings app components lib scripts server web vite.config.ts vitest.config.ts .pi/extensions",
+    "format": "oxfmt app components lib scripts server web vite.config.ts vitest.config.ts package.json tsconfig.json .oxlintrc.json .oxfmtrc.json lefthook.yml t3.json .github/workflows/regional-review.yml .codex/hooks.json .claude/settings.json .cursor/hooks.json .pi/extensions",
+    "format:check": "npm run format -- --check",
+    "test": "vitest run && node --experimental-strip-types scripts/validate-course.mjs",
+    "verify": "npm run check && npm test",
+    "hooks:install": "lefthook install"
   },
   "dependencies": {
     "@base-ui/react": "1.7.0",
@@ -39,11 +45,17 @@
     "@types/react-dom": "19.2.3",
     "@types/three": "^0.159.0",
     "@vitejs/plugin-react": "6.0.2",
+    "lefthook": "2.2.4",
     "meshoptimizer": "^1.2.0",
+    "oxfmt": "0.80.0",
+    "oxlint": "1.95.0",
+    "oxlint-tsgolint": "7.0.2009",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
-    "vite": "8.0.13"
+    "vite": "8.1.6",
+    "vitest": "5.1.2"
   },
-  "type": "module",
-  "license": "MIT"
+  "engines": {
+    "node": ">=22.13.0"
+  }
 }

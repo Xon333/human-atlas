@@ -1,54 +1,91 @@
 import {useEffect, useState} from 'react';
-import type {Atlas} from './anatomy';
+import type {CatalogueSnapshot} from './catalogue-client';
 import {validateCourseOverlay, type CourseRuntimeResponse} from './course';
 
-/** The static build never imports a course file. Private data only arrives at runtime. */
-export async function verifyCourseRuntime(input: unknown, atlas: Atlas, catalogue: string): Promise<CourseRuntimeResponse> {
+type SettledCourse =
+  | {status: 'unavailable' | 'error'}
+  | {status: 'ready'; runtime: CourseRuntimeResponse};
+type PrivateCourseState = SettledCourse | {status: 'loading'};
+export type CourseStatus = PrivateCourseState['status'];
+
+const LOADING: PrivateCourseState = {status: 'loading'};
+
+/** Verify the runtime envelope against the catalogue fetched by this client. */
+export async function verifyCourseRuntime(
+  input: unknown,
+  catalogue: CatalogueSnapshot,
+): Promise<CourseRuntimeResponse> {
   if (!input || typeof input !== 'object') throw new Error('Invalid course response.');
-  const payload = input as CourseRuntimeResponse;
-  if (!/^[a-f0-9]{40}$/.test(payload.catalogBlobSha ?? '')) throw new Error('Missing catalogue verification.');
-  const links = payload.links;
-  if (!links || typeof links.vaultRoot !== 'string' ||
-      !(links.vaultName === null || typeof links.vaultName === 'string') ||
-      !(links.noteBaseUrl === null || typeof links.noteBaseUrl === 'string')) throw new Error('Invalid source navigation.');
-  // HTTPS/localhost can additionally verify the exact fetched bytes. On plain LAN HTTP,
-  // the runtime's Git-blob check plus the same-origin no-store catalogue and complete
-  // concept/membership validation remain authoritative; no new crypto dependency.
+  const payload = input as Record<string, unknown>;
+  const sha = payload.catalogBlobSha;
+  if (typeof sha !== 'string' || !/^[a-f0-9]{40}$/.test(sha))
+    throw new Error('Missing catalogue verification.');
+  if (!payload.links || typeof payload.links !== 'object')
+    throw new Error('Invalid source navigation.');
+  const {vaultRoot, vaultName, noteBaseUrl} = payload.links as Record<string, unknown>;
+  if (
+    typeof vaultRoot !== 'string' ||
+    !(vaultName === null || typeof vaultName === 'string') ||
+    !(noteBaseUrl === null || typeof noteBaseUrl === 'string')
+  )
+    throw new Error('Invalid source navigation.');
+  // Plain LAN HTTP relies on the runtime's exact Git blob check and the same-origin,
+  // no-store catalogue. Secure contexts also verify the actual response bytes.
   if (globalThis.crypto?.subtle) {
-    const bytes = new TextEncoder().encode(catalogue);
-    const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
-    const blob = new Uint8Array(header.length + bytes.length);
-    blob.set(header); blob.set(bytes, header.length);
+    const bytes = new Uint8Array(catalogue.bytes);
+    const header = new TextEncoder().encode(`blob ${bytes.byteLength}\0`);
+    const blob = new Uint8Array(header.length + bytes.byteLength);
+    blob.set(header);
+    blob.set(bytes, header.length);
     const digest = await crypto.subtle.digest('SHA-1', blob);
-    const sha = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (sha !== payload.catalogBlobSha) throw new Error('The course and viewer catalogues do not match.');
+    const actual = Array.from(new Uint8Array(digest), (byte) =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    if (actual !== sha) throw new Error('The course and viewer catalogues do not match.');
   }
-  const course = validateCourseOverlay(payload.course, atlas, payload.catalogBlobSha);
-  return {course, catalogBlobSha: payload.catalogBlobSha, links};
+  const course = validateCourseOverlay(payload.course, catalogue.atlas, sha);
+  return {course, catalogBlobSha: sha, links: {vaultRoot, vaultName, noteBaseUrl}};
 }
 
-export function usePrivateCourse(atlas: Atlas | null, catalogue: string) {
-  const [runtime, setRuntime] = useState<CourseRuntimeResponse | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
+export async function fetchPrivateCourse(
+  catalogue: CatalogueSnapshot,
+  signal: AbortSignal,
+): Promise<SettledCourse> {
+  const response = await fetch('/api/course', {
+    signal,
+    cache: 'no-store',
+    credentials: 'same-origin',
+  });
+  signal.throwIfAborted();
+  // Static SPA hosts can rewrite an unknown API path to their HTML entry point.
+  if (
+    response.status === 404 ||
+    (response.ok && !response.headers.get('content-type')?.includes('application/json'))
+  )
+    return {status: 'unavailable'};
+  if (!response.ok) throw new Error('Private runtime unavailable.');
+  const payload: unknown = await response.json();
+  signal.throwIfAborted();
+  const runtime = await verifyCourseRuntime(payload, catalogue);
+  signal.throwIfAborted();
+  return {status: 'ready', runtime};
+}
+
+export function usePrivateCourse(catalogue: CatalogueSnapshot | null): PrivateCourseState {
+  const [completed, setCompleted] = useState<{
+    catalogue: CatalogueSnapshot;
+    result: SettledCourse;
+  } | null>(null);
   useEffect(() => {
-    if (!atlas || !catalogue) return;
+    if (!catalogue) return;
     const abort = new AbortController();
-    setRuntime(null); setStatus('loading');
-    (async () => {
-      try {
-        const response = await fetch('/api/course', {signal: abort.signal, cache: 'no-store', credentials: 'same-origin'});
-        abort.signal.throwIfAborted();
-        if (response.status === 404) {setStatus('unavailable'); return;}
-        // Static SPA hosts may rewrite an unknown API path to their HTML entry point.
-        if (response.ok && !response.headers.get('content-type')?.includes('application/json')) {setStatus('unavailable'); return;}
-        if (!response.ok) throw new Error('Private runtime unavailable.');
-        const verified = await verifyCourseRuntime(await response.json(), atlas, catalogue);
-        if (!abort.signal.aborted) {setRuntime(verified); setStatus('ready');}
-      } catch {
-        if (!abort.signal.aborted) {setRuntime(null); setStatus('error');}
-      }
-    })();
+    const publish = (result: SettledCourse) => {
+      if (!abort.signal.aborted) setCompleted({catalogue, result});
+    };
+    void fetchPrivateCourse(catalogue, abort.signal).then(publish, () =>
+      publish({status: 'error'}),
+    );
     return () => abort.abort();
-  }, [atlas, catalogue]);
-  return {runtime, status};
+  }, [catalogue]);
+  return completed?.catalogue === catalogue ? completed.result : LOADING;
 }
