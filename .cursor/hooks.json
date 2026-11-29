@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [
+      {
+        "command": "node \"$(git rev-parse --show-toplevel)/scripts/vcs-command-policy.js\" --cursor",
+        "failClosed": true
+      }
+    ]
+  }
+}
