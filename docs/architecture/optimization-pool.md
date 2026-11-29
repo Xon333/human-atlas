@@ -3,9 +3,9 @@
 | Item | Evidence at the start | Direction | Status |
 | --- | --- | --- | --- |
 | Shared engineering floor | CI lists separate test commands. Local strict TypeScript is the only default check. | Share one verification command across hooks and CI. Consolidate JavaScript tests in Vitest. | Completed |
-| Navigation application | The page resolves a hash already checked by the route resolver. Course defaults and picker filters have multiple owners. | Resolve each route once. Keep validated route state and picker filter policy in navigation. | Active |
+| Navigation application | The page resolves a hash already checked by the route resolver. Course defaults and picker filters have multiple owners. | Resolve each route once. Keep validated route state and picker filter policy in navigation. | Completed |
 | Catalogue and UI ownership | Region and system types duplicate existing declarations. Public controls import a generic link button from course UI. | Derive catalogue types from their owners and let both panels import the common control. | Proposed |
-| Course source links | UI, runtime, and source checker write parts of the same route grammar. | Share one route codec. Retain accepted encodings and PDF fragment handling. | Proposed |
+| Course source links | UI, runtime, and source checker write parts of the same route grammar. | Share one route codec. Retain accepted encodings and PDF fragment handling. | Active |
 | Course membership | Selection and region validation each derive ordered mesh unions. | Reuse one union operation. Preserve diagnostics, source order, and distinct membership checks. | Proposed |
 | Catalogue hashing | Several Node consumers write the Git blob header and hash independently. | Share the Node implementation. Keep browser and Python native. Verify with Git. | Proposed |
 | Client load state | Catalogue text and parsed atlas are separate React state. Course status and payload are separate state. | Publish one value per load. Key the private result to the exact catalogue. | Proposed |

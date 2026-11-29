@@ -16,6 +16,12 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Sent `git commit --no-verify` as a shell event to the configured agent handlers. Codex and Claude Code returned exit 2 with `Blocked hook bypass.` Cursor returned `permission: deny`. Pi returned `block: true`.
 - Shell handler checks use the harness event shape. A live Codex session needs to trust the new project hook before it can enforce the denial.
 
+## Navigation batch
+
+- The page uses one resolved route for hash changes. The resolver owns the first authored view and the empty scope for unmapped objectives.
+- Public and course picks share filter adjustment. Explicit links keep their original validation rules.
+- The independent review compared 2,448 cases with the previous resolver and picker. The final batch passed 144 Vitest tests and 77 course checks.
+
 ## Active
 
-- Give the route resolver ownership of default selection and use its result directly in the page.
+- Consolidate course source routes, then remove duplicate catalogue, scene, and UI representations.

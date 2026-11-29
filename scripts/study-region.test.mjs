@@ -161,7 +161,7 @@ test('unmapped context never acquires a highlighted target from a regional union
     course,
   );
   assert.deepEqual(result.elements, []);
-  assert.equal(result.scopeElements, undefined);
+  assert.deepEqual(result.scopeElements, []);
   assert.deepEqual(new Set(result.contextElements), new Set(course.selections[0].region.elements));
 });
 test('laterality does not invent a side for midline or compound bilateral names', () => {

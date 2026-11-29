@@ -235,7 +235,16 @@ export function resolveAtlasLink(
             layer ?? context.region.defaultLayer,
           )
         : context.elements;
-      return {...link, elements: [], ...(link.context ? {contextElements: [...contextIds]} : {})};
+      return {
+        ...link,
+        elements: [],
+        scopeElements: [],
+        ...(link.context ? {contextElements: [...contextIds]} : {}),
+      };
+    }
+    if (!selection && !concept && !part) {
+      selection = course.selections[0];
+      requireLink(selection, 'This course has no available selections');
     }
     if (!selection && (concept || part)) {
       // Existing note links name a taught target without a selection. Reuse its
@@ -263,19 +272,9 @@ export function resolveAtlasLink(
         !conflictingSide || side === undefined || side === 'both',
         'The source side label conflicts with the mesh position; choose both sides to view this structure.',
       );
-      const targetSides = new Set(
-        atlas.parts
-          .filter((item) => targetIds.includes(item.id))
-          .map(partSide)
-          .filter(Boolean),
-      );
       side =
         side ??
-        (conflictingSide
-          ? 'both'
-          : targetSides.size === 1
-            ? ([...targetSides][0] ?? undefined)
-            : undefined) ??
+        (conflictingSide ? 'both' : singleTargetSide(atlas, targetIds)) ??
         region?.defaultSide;
       layer = layer ?? region?.defaultLayer;
       scopeElements = region
@@ -316,13 +315,7 @@ export function resolveAtlasLink(
       !conflict || side === undefined || side === 'both',
       'The source side label conflicts with the mesh position; choose both sides to view this structure.',
     );
-    const sides = new Set(
-      atlas.parts
-        .filter((item) => targetIds.includes(item.id))
-        .map(partSide)
-        .filter(Boolean),
-    );
-    side = side ?? (conflict ? 'both' : sides.size === 1 ? ([...sides][0] ?? 'both') : 'both');
+    side = side ?? (conflict ? 'both' : singleTargetSide(atlas, targetIds)) ?? 'both';
     const defaultLayer = regionElements(atlas, region.elements, side, 'bones').length
       ? 'bones'
       : 'all';
@@ -359,7 +352,7 @@ export function resolveAtlasLink(
 export type AtlasRoute =
   | {status: 'chooser'}
   | {status: 'pending'}
-  | {status: 'scene'; request: AtlasLink; resolved: ResolvedAtlasLink};
+  | {status: 'scene'; resolved: ResolvedAtlasLink};
 
 /** No scene is authorized until its catalogue and (for UNI) verified course are ready. */
 export function resolveAtlasRoute(
@@ -372,29 +365,43 @@ export function resolveAtlasRoute(
   if (!request) return {status: 'chooser'};
   if (!atlas || (request.mode === 'course' && courseStatus === 'loading'))
     return {status: 'pending'};
-  if (
-    request.mode === 'course' &&
-    !request.selectionId &&
-    !request.structureId &&
-    !request.meshId &&
-    !request.objectiveId
-  ) {
-    requireLink(
-      course && request.courseId === course.courseId,
-      'This course is not available in this deployment',
-    );
-    requireLink(course.selections.length, 'This course has no available selections');
-    request.selectionId = course.selections[0].id;
-  }
-  return {status: 'scene', request, resolved: resolveAtlasLink(request, atlas, course)};
+  return {status: 'scene', resolved: resolveAtlasLink(request, atlas, course)};
 }
 
-/** A picker target stays in an anatomical assembly, including picks outside the current region. */
-export function publicTargetLink(
+type PickerTarget = Pick<AtlasLink, 'structureId' | 'meshId'>;
+type RegionFilters = Pick<AtlasLink, 'side' | 'layer'>;
+
+function singleTargetSide(atlas: Atlas, ids: readonly string[]): 'left' | 'right' | undefined {
+  if (ids.length === 0) return undefined;
+  const wanted = new Set(ids);
+  const sides = new Set(
+    atlas.parts
+      .filter((part) => wanted.has(part.id))
+      .map(partSide)
+      .filter((side) => side !== null),
+  );
+  return sides.size === 1 ? sides.values().next().value : undefined;
+}
+
+/** A pick can widen an active filter to show its target. Explicit hash filters stay strict. */
+function pickerFilters(
   atlas: Atlas,
-  target: {structureId?: string; meshId?: string},
-  current?: AtlasLink,
-): AtlasLink {
+  scope: string[],
+  ids: string[],
+  {side, layer}: RegionFilters,
+  defaultLayer: StudyLayer,
+): RegionFilters {
+  const includesTarget = (side: StudySide, layer: StudyLayer) =>
+    regionElements(atlas, scope, side, layer).some((id) => ids.includes(id));
+  if (hasSourceSideConflict(ids)) side = 'both';
+  if (!includesTarget(side ?? 'both', 'all')) side = singleTargetSide(atlas, ids) ?? 'both';
+  if (!includesTarget(side ?? 'both', layer ?? defaultLayer)) {
+    layer = includesTarget(side ?? 'both', 'muscles') ? 'muscles' : 'all';
+  }
+  return {side, layer};
+}
+
+function pickerElementIds(atlas: Atlas, target: PickerTarget): string[] {
   const concept = target.structureId
     ? atlas.concepts.find((item) => item.id === target.structureId)
     : undefined;
@@ -405,10 +412,54 @@ export function publicTargetLink(
       'This mesh does not belong to the linked structure',
     );
   const ids = target.meshId ? [target.meshId] : (concept?.elements ?? []);
-  requireLink(
-    ids.length && ids.every((id) => atlas.parts.some((part) => part.id === id)),
-    'Unknown atlas target',
-  );
+  const missing = new Set(ids);
+  for (const part of atlas.parts) {
+    if (missing.delete(part.id) && missing.size === 0) return ids;
+  }
+  throw new AtlasLinkError('Unknown atlas target');
+}
+
+/** Reuse an active authored selection, then try the course order. */
+function courseTargetLink(
+  atlas: Atlas,
+  course: CourseOverlay,
+  target: PickerTarget,
+  ids: string[],
+  current: AtlasLink,
+): AtlasLink | null {
+  const contains = (selection: CourseOverlay['selections'][number]) =>
+    ids.every((id) => (selection.region?.elements ?? selection.elements).includes(id));
+  const previous = course.selections.find((selection) => selection.id === current.selectionId);
+  const selection = previous && contains(previous) ? previous : course.selections.find(contains);
+  if (!selection) return null;
+  const region = selection.region;
+  const filters =
+    selection === previous
+      ? {side: current.side, layer: current.layer}
+      : {side: region?.defaultSide, layer: region?.defaultLayer};
+  return {
+    mode: 'course',
+    courseId: course.courseId,
+    selectionId: selection.id,
+    ...target,
+    ...(region ? pickerFilters(atlas, region.elements, ids, filters, 'all') : filters),
+    isolate: false,
+  };
+}
+
+/** A picker target stays in an anatomical assembly, including picks outside the current region. */
+export function pickerTargetLink(
+  atlas: Atlas,
+  target: PickerTarget,
+  current?: AtlasLink,
+  course?: CourseOverlay | null,
+): AtlasLink {
+  const ids = pickerElementIds(atlas, target);
+  if (current?.mode === 'course' && course) {
+    const link = courseTargetLink(atlas, course, target, ids, current);
+    if (link) return link;
+  }
+  if (current?.mode === 'explorer') return {mode: 'explorer', ...target, isolate: false};
   const regions = atlasRegions(atlas);
   const previous =
     current?.mode === 'region'
@@ -421,37 +472,17 @@ export function publicTargetLink(
   // A source concept spanning several regions has no honest single regional scope.
   // Keep the current assembly and use a member mesh, or require the explicit Explorer.
   requireLink(
-    region || current?.mode === 'explorer',
+    region,
     'This structure spans multiple regions. Choose a member structure or open Full Body Explorer.',
   );
-  if (current?.mode === 'explorer') return {mode: 'explorer', ...target, isolate: false};
-  const same = previous?.id === region!.id;
-  let side = same ? current?.side : undefined,
-    layer = same ? current?.layer : undefined;
-  if (hasSourceSideConflict(ids)) side = 'both';
-  if (
-    !regionElements(atlas, region!.elements, side ?? 'both', 'all').some((id) => ids.includes(id))
-  ) {
-    const sides = new Set(
-      atlas.parts
-        .filter((part) => ids.includes(part.id))
-        .map(partSide)
-        .filter(Boolean),
-    );
-    side = sides.size === 1 ? ([...sides][0] ?? 'both') : 'both';
-  }
-  if (
-    !regionElements(atlas, region!.elements, side ?? 'both', layer ?? 'bones').some((id) =>
-      ids.includes(id),
-    )
-  ) {
-    layer = regionElements(atlas, region!.elements, side ?? 'both', 'muscles').some((id) =>
-      ids.includes(id),
-    )
-      ? 'muscles'
-      : 'all';
-  }
-  return {mode: 'region', regionId: region!.id, ...target, side, layer, isolate: false};
+  const filters = previous?.id === region.id ? (current ?? {}) : {};
+  return {
+    mode: 'region',
+    regionId: region.id,
+    ...target,
+    ...pickerFilters(atlas, region.elements, ids, filters, 'bones'),
+    isolate: false,
+  };
 }
 
 /** Canonical returns take precedence over legacy derived native and Reader links. */

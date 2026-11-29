@@ -49,17 +49,12 @@ import {
   resolveAtlasRoute,
   resolveAtlasLink,
   serializeAtlasLink,
-  publicTargetLink,
+  pickerTargetLink,
   type AtlasLink,
+  type ResolvedAtlasLink,
 } from './course-navigation';
 import type {CourseConcept, CourseSelection, UnmappedObjective} from './course';
-import {
-  regionElements,
-  partSide,
-  hasSourceSideConflict,
-  type StudySide,
-  type StudyLayer,
-} from './study-region';
+import type {StudySide, StudyLayer} from './study-region';
 // Defining lazy does not fetch the renderer; only a validated route renders it.
 const AnatomyScene = lazy(() => import('./scene'));
 const initial: SceneState = {
@@ -251,116 +246,97 @@ export default function Home() {
     setPanel(null);
     setState((s) => ({...initial, visible: DEFAULT_VISIBLE, reset: s.reset + 1}));
   }, []);
-  const applyLink = useCallback(
-    (request: AtlasLink, preserveExplorerView = false): AtlasLink | null => {
-      if (!atlas) return null;
-      try {
-        const next = {...request},
-          before = currentLink.current;
-        if (
-          next.mode === 'course' &&
-          course &&
-          !next.selectionId &&
-          !next.structureId &&
-          !next.meshId &&
-          !next.objectiveId
-        )
-          next.selectionId = course.selections[0].id;
-        const resolved = resolveAtlasLink(next, atlas, course);
-        if (resolved.selectionId) next.selectionId = resolved.selectionId;
-        const sameRegion =
-          before.mode === next.mode &&
-          ((next.mode === 'course' &&
-            before.selectionId === next.selectionId &&
-            !before.objectiveId &&
-            !next.objectiveId) ||
-            (next.mode === 'region' && before.regionId === next.regionId));
-        const preserve =
-          preserveExplorerView &&
-          ((before.mode === 'explorer' && next.mode === 'explorer') || sameRegion);
-        if (preserve) {
-          next.view = next.view ?? sceneState.current.view;
-        }
-        if (next.mode === 'course' && !next.view) {
-          next.view = defaultStudyView(atlas, resolved.scopeElements ?? resolved.contextElements);
-        }
-        const target = !!(next.structureId || next.meshId);
-        const selected =
-          next.mode !== 'explorer' && !target && !next.isolate ? [] : resolved.elements;
-        const part = next.meshId ? atlas.parts.find((p) => p.id === next.meshId) : undefined;
-        const concept = next.structureId
-          ? atlas.concepts.find((c) => c.id === next.structureId)
-          : undefined;
-        const selection = course?.selections.find((s) => s.id === next.selectionId);
-        setChosen(
-          next.objectiveId
-            ? null
-            : part
-              ? {id: concept?.id ?? part.conceptId, name: part.name, elements: selected}
-              : concept
-                ? {...concept, elements: selected}
-                : selection
-                  ? {
-                      id: selection.id,
-                      name: selection.region?.label ?? selection.label,
-                      elements: selected,
-                    }
-                  : null,
-        );
-        setState((s) => ({
-          ...s,
-          selected,
-          scope: resolved.scopeElements ?? (next.objectiveId ? [] : undefined),
-          context: resolved.contextElements,
-          visible:
-            next.mode !== 'explorer'
-              ? ['skeletal']
-              : before.mode === 'explorer'
-                ? s.visible
-                : DEFAULT_VISIBLE,
-          isolate: next.objectiveId ? false : (next.isolate ?? false),
-          explode: preserve ? s.explode : 0,
-          rotate: false,
-          view: next.view ?? 'three-quarter',
-          reset: preserve ? s.reset : s.reset + 1,
-        }));
-        const route: AtlasLink = {
-          ...next,
-          ...(resolved.side ? {side: resolved.side} : {}),
-          ...(resolved.layer ? {layer: resolved.layer} : {}),
-        };
-        currentLink.current = route;
-        setActiveLink(route);
-        setDetails((open) =>
-          next.mode !== 'explorer' ? (sameRegion && open) || !!next.objectiveId : target,
-        );
-        setPanel(null);
-        setLinkError('');
-        setSelectionError('');
-        setExplorerTarget(null);
-        setRouteLoading(false);
-        setSceneReady(true);
-        return route;
-      } catch (e) {
-        invalidateLink(e instanceof Error ? e.message : 'This atlas link is unavailable.');
-        return null;
+  const applyResolvedLink = useCallback(
+    (resolved: ResolvedAtlasLink, preserveCurrentView = false): AtlasLink => {
+      const {elements, scopeElements, contextElements, ...next} = resolved;
+      const before = currentLink.current;
+      const sameRegion =
+        before.mode === next.mode &&
+        ((next.mode === 'course' &&
+          before.selectionId === next.selectionId &&
+          !before.objectiveId &&
+          !next.objectiveId) ||
+          (next.mode === 'region' && before.regionId === next.regionId));
+      const preserve =
+        preserveCurrentView &&
+        ((before.mode === 'explorer' && next.mode === 'explorer') || sameRegion);
+      if (preserve) {
+        next.view = next.view ?? sceneState.current.view;
       }
+      if (atlas && next.mode === 'course' && !next.view) {
+        next.view = defaultStudyView(atlas, contextElements ?? scopeElements);
+      }
+      const target = !!(next.structureId || next.meshId);
+      const selected = next.mode !== 'explorer' && !target && !next.isolate ? [] : elements;
+      const part = next.meshId ? atlas?.parts.find((p) => p.id === next.meshId) : undefined;
+      const concept = next.structureId
+        ? atlas?.concepts.find((c) => c.id === next.structureId)
+        : undefined;
+      const selection = course?.selections.find((s) => s.id === next.selectionId);
+      setChosen(
+        next.objectiveId
+          ? null
+          : part
+            ? {id: concept?.id ?? part.conceptId, name: part.name, elements: selected}
+            : concept
+              ? {...concept, elements: selected}
+              : selection
+                ? {
+                    id: selection.id,
+                    name: selection.region?.label ?? selection.label,
+                    elements: selected,
+                  }
+                : null,
+      );
+      setState((s) => ({
+        ...s,
+        selected,
+        scope: scopeElements,
+        context: contextElements,
+        visible:
+          next.mode !== 'explorer'
+            ? ['skeletal']
+            : before.mode === 'explorer'
+              ? s.visible
+              : DEFAULT_VISIBLE,
+        isolate: next.objectiveId ? false : (next.isolate ?? false),
+        explode: preserve ? s.explode : 0,
+        rotate: false,
+        view: next.view ?? 'three-quarter',
+        reset: preserve ? s.reset : s.reset + 1,
+      }));
+      currentLink.current = next;
+      setActiveLink(next);
+      setDetails((open) =>
+        next.mode !== 'explorer' ? (sameRegion && open) || !!next.objectiveId : target,
+      );
+      setPanel(null);
+      setLinkError('');
+      setSelectionError('');
+      setExplorerTarget(null);
+      setRouteLoading(false);
+      setSceneReady(true);
+      return next;
     },
-    [atlas, course, invalidateLink],
+    [atlas, course],
   );
   const navigate = useCallback(
-    (next: AtlasLink, replace = false, preserveExplorerView = false) => {
-      const resolved = applyLink(next, preserveExplorerView);
-      if (!resolved) return;
-      const hash = serializeAtlasLink(resolved);
-      history[replace || location.hash === hash ? 'replaceState' : 'pushState'](
-        null,
-        '',
-        `${location.pathname}${location.search}${hash}`,
-      );
-      appliedHash.current = hash;
+    (next: AtlasLink, replace = false, preserveCurrentView = false) => {
+      if (!atlas) return;
+      try {
+        const resolved = resolveAtlasLink(next, atlas, course);
+        const hash = serializeAtlasLink(applyResolvedLink(resolved, preserveCurrentView));
+        history[replace || location.hash === hash ? 'replaceState' : 'pushState'](
+          null,
+          '',
+          `${location.pathname}${location.search}${hash}`,
+        );
+        appliedHash.current = hash;
+      } catch (e) {
+        invalidateLink(e instanceof Error ? e.message : 'This atlas link is unavailable.');
+      }
     },
-    [applyLink],
+    [atlas, course, applyResolvedLink, invalidateLink],
   );
   useEffect(() => {
     const sync = () => {
@@ -382,7 +358,7 @@ export default function Home() {
           setRouteLoading(true);
           return;
         }
-        applyLink(route.request);
+        applyResolvedLink(route.resolved);
         appliedHash.current = location.hash;
       } catch (e) {
         invalidateLink(e instanceof Error ? e.message : 'Invalid atlas link.');
@@ -396,7 +372,7 @@ export default function Home() {
       window.removeEventListener('hashchange', sync);
       window.removeEventListener('popstate', sync);
     };
-  }, [atlas, course, privateCourse.status, applyLink, invalidateLink]);
+  }, [atlas, course, privateCourse.status, applyResolvedLink, invalidateLink]);
   useEffect(() => {
     document.documentElement.lang = sceneReady && courseMode ? 'sl' : 'en';
     document.title =
@@ -421,86 +397,20 @@ export default function Home() {
   };
   const choose = useCallback(
     (c: Concept, meshId?: string) => {
-      const ids = meshId ? [meshId] : c.elements;
-      const contains = (selection: CourseSelection) =>
-        ids.every((id) => (selection.region?.elements ?? selection.elements).includes(id));
-      const candidate =
-        courseSelection && contains(courseSelection)
-          ? courseSelection
-          : course?.selections.find(contains);
-      if (courseMode && course && candidate) {
-        const same = candidate.id === activeLink.selectionId;
-        let side = same ? activeLink.side : candidate.region?.defaultSide,
-          layer = same ? activeLink.layer : candidate.region?.defaultLayer;
-        if (candidate.region) {
-          const raw = candidate.region.elements;
-          if (hasSourceSideConflict(ids)) side = 'both';
-          // Searching the other side/layer changes that filter deliberately, never isolates the target.
-          if (!regionElements(atlas!, raw, side ?? 'both', 'all').some((id) => ids.includes(id))) {
-            const sides = new Set(
-              atlas!.parts
-                .filter((p) => ids.includes(p.id))
-                .map(partSide)
-                .filter(Boolean),
-            );
-            side = sides.size === 1 ? ([...sides][0] ?? 'both') : 'both';
-          }
-          if (
-            !regionElements(atlas!, raw, side ?? 'both', layer ?? 'all').some((id) =>
-              ids.includes(id),
-            )
-          )
-            layer = regionElements(atlas!, raw, side ?? 'both', 'muscles').some((id) =>
-              ids.includes(id),
-            )
-              ? 'muscles'
-              : 'all';
-        }
-        navigate(
-          {
-            mode: 'course',
-            courseId: course.courseId,
-            selectionId: candidate.id,
-            structureId: c.id,
-            meshId,
-            side,
-            layer,
-            isolate: false,
-          },
-          false,
-          true,
+      if (!atlas) return;
+      const target = {structureId: c.id, meshId};
+      try {
+        const current = sceneReady ? currentLink.current : undefined;
+        navigate(pickerTargetLink(atlas, target, current, course), false, true);
+      } catch (e) {
+        setPanel(null);
+        setSelectionError(
+          e instanceof Error ? e.message : 'This structure cannot be opened in a region.',
         );
-      } else if (atlas) {
-        try {
-          navigate(
-            publicTargetLink(
-              atlas,
-              {structureId: c.id, meshId},
-              sceneReady ? currentLink.current : undefined,
-            ),
-            false,
-            true,
-          );
-        } catch (e) {
-          setPanel(null);
-          setSelectionError(
-            e instanceof Error ? e.message : 'This structure cannot be opened in a region.',
-          );
-          setExplorerTarget({mode: 'explorer', structureId: c.id, meshId, isolate: false});
-        }
+        setExplorerTarget({mode: 'explorer', ...target, isolate: false});
       }
     },
-    [
-      atlas,
-      sceneReady,
-      courseMode,
-      course,
-      courseSelection,
-      activeLink.selectionId,
-      activeLink.side,
-      activeLink.layer,
-      navigate,
-    ],
+    [atlas, sceneReady, course, navigate],
   );
   const selectTerm = (term: CourseConcept) => choose(term);
   useEffect(() => {

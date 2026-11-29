@@ -7,7 +7,7 @@ import {
   serializeAtlasLink,
   resolveAtlasLink,
   resolveAtlasRoute,
-  publicTargetLink,
+  pickerTargetLink,
 } from '../app/course-navigation.ts';
 import {CAMERA_VIEWS, cameraViewOptions, defaultStudyView} from '../app/camera-views.ts';
 import {regionForElements} from '../app/atlas-regions.ts';
@@ -152,7 +152,11 @@ test('course routes wait for catalogue and verified runtime, including unmapped 
   assert.throws(() => resolveAtlasRoute(hash, fixture.atlas, null, 'error'), /not available/);
   const first = resolveAtlasRoute(hash, fixture.atlas, course, 'ready');
   assert.equal(first.status, 'scene');
-  assert.equal(first.request.selectionId, course.selections[0].id);
+  assert.equal(first.resolved.selectionId, course.selections[0].id);
+  assert.deepEqual(
+    first.resolved,
+    resolveAtlasLink({mode: 'course', courseId: course.courseId}, fixture.atlas, course),
+  );
   const target = course.concepts[0];
   const legacy = {mode: 'course', courseId: course.courseId, structureId: target.id};
   assert.deepEqual(parseAtlasLink(serializeAtlasLink(legacy)), legacy);
@@ -165,11 +169,21 @@ test('course routes wait for catalogue and verified runtime, including unmapped 
     courseId: course.courseId,
     objectiveId: course.unmappedObjectives[0].id,
   };
-  assert.deepEqual(
-    resolveAtlasRoute(serializeAtlasLink(objective), fixture.atlas, course, 'ready').resolved
-      .elements,
-    [],
-  );
+  for (const context of [false, true]) {
+    const route = resolveAtlasRoute(
+      serializeAtlasLink({...objective, context}),
+      fixture.atlas,
+      course,
+      'ready',
+    );
+    assert.equal(route.status, 'scene');
+    assert.deepEqual(route.resolved.elements, []);
+    assert.deepEqual(route.resolved.scopeElements, []);
+    assert.deepEqual(
+      route.resolved.contextElements,
+      context ? course.selections[0].elements : undefined,
+    );
+  }
 });
 
 test('bone-free regions open all layers when omitted, but explicit invalid filters remain errors', () => {
@@ -183,7 +197,7 @@ test('bone-free regions open all layers when omitted, but explicit invalid filte
     () => resolveAtlasLink({mode: 'region', regionId: 'body-surface', layer: 'bones'}, atlas, null),
     /no available meshes/,
   );
-  const picked = publicTargetLink(atlas, {structureId: 'surface-target'});
+  const picked = pickerTargetLink(atlas, {structureId: 'surface-target'});
   assert.equal(picked.mode, 'region');
   assert.equal(picked.regionId, 'body-surface');
   assert.equal(picked.layer, 'all');
@@ -191,24 +205,24 @@ test('bone-free regions open all layers when omitted, but explicit invalid filte
 
 test('public picker preserves the assembly and adapts side/layer without isolation', () => {
   const current = {mode: 'region', regionId: 'hand', side: 'right', layer: 'bones'};
-  const left = publicTargetLink(atlas, {structureId: 'hand-target', meshId: 'hand-left'}, current);
+  const left = pickerTargetLink(atlas, {structureId: 'hand-target', meshId: 'hand-left'}, current);
   assert.equal(left.side, 'left');
   assert.equal(left.isolate, false);
   assert.equal(left.regionId, 'hand');
   assert.deepEqual(resolveAtlasLink(left, atlas, null).elements, ['hand-left']);
-  const muscle = publicTargetLink(atlas, {structureId: 'muscle-target'}, current);
+  const muscle = pickerTargetLink(atlas, {structureId: 'muscle-target'}, current);
   assert.equal(muscle.layer, 'muscles');
   assert.equal(muscle.isolate, false);
   const resolved = resolveAtlasLink(muscle, atlas, null);
   assert.deepEqual(resolved.elements, ['hand-muscle']);
   assert.ok(resolved.scopeElements.includes('hand-right'));
-  const foot = publicTargetLink(atlas, {structureId: 'foot-target'}, current);
+  const foot = pickerTargetLink(atlas, {structureId: 'foot-target'}, current);
   assert.equal(foot.regionId, 'foot');
   assert.equal(foot.mode, 'region');
   assert.equal(foot.isolate, false);
-  const composite = publicTargetLink(atlas, {structureId: 'upper-target'}, current);
+  const composite = pickerTargetLink(atlas, {structureId: 'upper-target'}, current);
   assert.equal(composite.regionId, 'upper-limb');
-  const withinComposite = publicTargetLink(
+  const withinComposite = pickerTargetLink(
     atlas,
     {structureId: 'hand-target', meshId: 'hand-right'},
     {mode: 'region', regionId: 'upper-limb', side: 'both', layer: 'all'},
@@ -222,21 +236,60 @@ test('public picker preserves the assembly and adapts side/layer without isolati
   assert.equal(withinComposite.layer, 'all');
 });
 
+test('course picks share public side and layer widening while explicit links stay strict', () => {
+  const {course} = createCourseFixture();
+  const hand = atlas.regions.find((region) => region.id === 'hand');
+  const selection = {
+    ...course.selections[0],
+    elements: ['hand-right', 'hand-left'],
+    region: {...hand, defaultSide: 'right', defaultLayer: 'bones'},
+  };
+  course.selections = [{...selection, id: 'earlier-selection'}, selection];
+  const current = {
+    mode: 'course',
+    courseId: course.courseId,
+    selectionId: selection.id,
+    side: 'right',
+    layer: 'bones',
+  };
+  for (const [target, side, layer, selected] of [
+    [{meshId: 'hand-left'}, 'left', 'bones', 'hand-left'],
+    [{structureId: 'muscle-target'}, 'right', 'muscles', 'hand-muscle'],
+    [{meshId: 'FJ1469'}, 'both', 'muscles', 'FJ1469'],
+  ]) {
+    assert.throws(() => resolveAtlasLink({...current, ...target}, atlas, course));
+    const picked = pickerTargetLink(atlas, target, current, course);
+    assert.equal(picked.selectionId, selection.id);
+    assert.equal(picked.side, side);
+    assert.equal(picked.layer, layer);
+    assert.equal(picked.isolate, false);
+    assert.deepEqual(resolveAtlasLink(picked, atlas, course).elements, [selected]);
+  }
+  const outside = pickerTargetLink(atlas, {meshId: 'foot-right'}, current, course);
+  assert.equal(outside.mode, 'region');
+  assert.equal(outside.regionId, 'foot');
+  delete selection.region;
+  const legacy = pickerTargetLink(atlas, {meshId: 'hand-left'}, current, course);
+  assert.equal(legacy.side, current.side);
+  assert.equal(legacy.layer, current.layer);
+  assert.deepEqual(resolveAtlasLink(legacy, atlas, course).elements, ['hand-left']);
+});
+
 test('a target spanning uncontained regions requires the explicit Explorer action', () => {
   assert.equal(regionForElements(atlas, ['head-bone', 'foot-right']), null);
   const current = {mode: 'region', regionId: 'head'};
   assert.throws(
-    () => publicTargetLink(atlas, {structureId: 'multi-target'}, current),
+    () => pickerTargetLink(atlas, {structureId: 'multi-target'}, current),
     /Full Body Explorer/,
   );
-  assert.throws(() => publicTargetLink(atlas, {structureId: 'multi-target'}), /Full Body Explorer/);
-  const deliberate = publicTargetLink(atlas, {structureId: 'multi-target'}, {mode: 'explorer'});
+  assert.throws(() => pickerTargetLink(atlas, {structureId: 'multi-target'}), /Full Body Explorer/);
+  const deliberate = pickerTargetLink(atlas, {structureId: 'multi-target'}, {mode: 'explorer'});
   assert.deepEqual(deliberate, {mode: 'explorer', structureId: 'multi-target', isolate: false});
   assert.equal(resolveAtlasLink(deliberate, atlas, null).scopeElements, undefined);
 });
 
 test('source side conflicts remain in both-side assemblies, never relabeled or implicitly isolated', () => {
-  const picked = publicTargetLink(
+  const picked = pickerTargetLink(
     atlas,
     {meshId: 'FJ1469'},
     {mode: 'region', regionId: 'hand', side: 'right', layer: 'bones'},
@@ -259,7 +312,7 @@ test('invalid targets and outside-region links cannot retarget silently', () => 
     {meshId: 'unknown'},
     {structureId: 'head-target', meshId: 'hand-right'},
   ])
-    assert.throws(() => publicTargetLink(atlas, target));
+    assert.throws(() => pickerTargetLink(atlas, target));
   assert.throws(
     () =>
       resolveAtlasLink({mode: 'region', regionId: 'head', structureId: 'foot-target'}, atlas, null),
@@ -313,15 +366,7 @@ test('scene imports are lazy and default/error render exits before the scene JSX
   assert.match(page, /lazy\(\s*\(\)\s*=>\s*import\('\.\/scene'\)\s*,?\s*\)/);
   const chooser = /if\s*\(\s*!sceneReady\s*\)\s*return\s*\(?\s*<RegionChooser/.exec(page);
   assert.ok(chooser && chooser.index < page.indexOf('<AnatomyScene'));
-  assert.match(
-    page,
-    /scope:\s*resolved\.scopeElements\s*\?\?\s*\(next\.objectiveId\s*\?\s*\[\]\s*:\s*undefined\)/,
-    'Unmapped source objectives must not initialize complete-body geometry',
-  );
-  assert.match(
-    page,
-    /resolveAtlasRoute\(\s*location\.hash,\s*atlas,\s*course,\s*privateCourse\.status\s*,?\s*\)/,
-  );
+  assert.match(page, /applyResolvedLink\(route\.resolved\)/);
 });
 
 test('all anatomical camera views round-trip in regional and course links', () => {
