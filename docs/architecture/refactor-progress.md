@@ -46,7 +46,12 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - A loaded catalogue holds parsed records and their exact response bytes. Each private course result is bound to that catalogue.
 - Tests cover secure-context byte verification, LAN membership validation, static fallbacks, malformed assets, and cancellation. Shared verification passed 154 Vitest tests and 77 course checks.
 
+## Private exporter batch
+
+- Both exporter entry points use one payload projection. Bundle staging keeps the authored overlay and canonical note bodies out of the filesystem.
+- The producer retains the original input digest, legacy note route, canonical return, and atomic publication. Synthetic comparisons matched both JSON receipts and served asset bytes.
+- The exporter suite passed 32 tests, including missing, fenced, and duplicate canonical heading refusal.
+
 ## Active
 
-- Remove temporary authored overlay serialization from the private bundle exporter.
-- Let scene projection own original chunks and share renderer visibility with the page.
+- Let scene projection use original chunks and share renderer visibility with the page.

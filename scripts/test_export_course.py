@@ -396,6 +396,45 @@ class BundleTests(unittest.TestCase):
         with self.assertRaisesRegex(export.CourseError, 'already exists'):
             self.produce(manifest, data)
 
+    def test_bundle_stages_served_files_without_copying_authored_material(self):
+        from unittest.mock import patch
+
+        manifest, data = self.manifest_fixture()
+        staged = set()
+
+        def record_stage_write(write):
+            def record(path, *args, **kwargs):
+                if any(part.startswith('.atlas-export-') for part in path.parts):
+                    staged.add(path.name)
+                return write(path, *args, **kwargs)
+
+            return record
+
+        with patch.object(Path, 'write_bytes', record_stage_write(Path.write_bytes)), \
+                patch.object(Path, 'write_text', record_stage_write(Path.write_text)):
+            self.produce(manifest, data)
+
+        self.assertIn(Path(self.capture_path).with_suffix('.md').name, staged)
+        self.assertNotIn(Path(self.note_path).name, staged)
+        self.assertNotIn('course-input.json', staged)
+
+    def test_unpublished_paths_still_cannot_be_directories_of_served_sources(self):
+        import hashlib
+
+        for parent in (self.note_path, 'Notes/course-input.json'):
+            with self.subTest(parent=parent):
+                manifest, data = self.manifest_fixture()
+                overlay = manifest['overlay']
+                course = json.loads(data[overlay])
+                colliding_path = f'{parent}/figure.png'
+                course['noteBindings']['bones']['figures'][0]['path'] = colliding_path
+                manifest['sources'][colliding_path] = manifest['sources'].pop(self.figure_path)
+                data[overlay] = json.dumps(course, ensure_ascii=False).encode()
+                manifest['overlaySha256'] = hashlib.sha256(data[overlay]).hexdigest()
+                with self.assertRaisesRegex(export.CourseError, 'Derived source key collision'):
+                    self.produce(manifest, data)
+                self.assertFalse((Path(self.temporary.name)/'bundle').exists())
+
     def test_canonical_heading_is_validated_without_changing_legacy_provenance(self):
         import hashlib
         manifest, data = self.manifest_fixture()
@@ -407,8 +446,32 @@ class BundleTests(unittest.TestCase):
         returned['heading'] = 'Renamed canonical heading'
         returned['canonicalUrl'] = 'obsidian://open?vault=synthetic-vault&file=' + quote(note['vaultRelativePath']+'#'+returned['heading'], safe='')
         payload = json.loads((self.produce(manifest, data)/'course.json').read_bytes())
-        self.assertEqual(payload['noteBindings']['bones']['note']['heading'], self.heading)
-        self.assertIn('Renamed%20canonical%20heading', payload['noteBindings']['bones']['note']['canonicalUrl'])
+        self.assertEqual(payload['noteBindings']['bones']['note'], {
+            'path': self.note_path,
+            'heading': self.heading,
+            'route': quote(self.note_path, safe='/') + '#' + quote(self.heading, safe=''),
+            'canonicalUrl': returned['canonicalUrl'],
+        })
+
+    def test_remote_note_requires_one_verified_heading_outside_code_fences(self):
+        import hashlib
+
+        for markdown in (
+            "# Unrelated heading\n",
+            f"```md\n## {self.heading}\n```\n",
+            f"## {self.heading}\n## {self.heading}\n",
+        ):
+            with self.subTest(markdown=markdown):
+                manifest, data = self.manifest_fixture()
+                note = manifest['sources'][self.note_path]
+                content = markdown.encode()
+                data[note['canonicalPath']] = content
+                note['bytes'] = len(content)
+                note['sha256'] = hashlib.sha256(content).hexdigest()
+                with self.assertRaisesRegex(export.CourseError, 'missing or ambiguous note heading'):
+                    self.produce(manifest, data)
+                self.assertFalse((Path(self.temporary.name)/'bundle').exists())
+                self.assertFalse(list(Path(self.temporary.name).glob('.atlas-export-*')))
 
     def test_changed_source_never_publishes_or_retains_staging(self):
         manifest, data = self.manifest_fixture()
