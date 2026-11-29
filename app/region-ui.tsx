@@ -8,7 +8,12 @@ import type {CourseStatus} from './course-client';
 import {serializeAtlasLink, type AtlasLink} from './course-navigation';
 import {RegionControls} from './region-controls';
 import {CopySceneLink} from './copy-scene-link';
-import {hasSourceSideConflict, type StudyLayer, type StudySide} from './study-region';
+import {
+  hasSourceSideConflict,
+  type StudyFilters,
+  type StudyLayer,
+  type StudySide,
+} from './study-region';
 
 const MAIN_REGIONS = ['head', 'neck', 'thorax', 'abdomen', 'pelvis', 'back'];
 const UPPER_REGIONS = ['shoulder', 'arm', 'forearm', 'hand'];
@@ -297,7 +302,7 @@ export function RegionInspector({
   isolate: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onView: (patch: {side?: StudySide; layer?: StudyLayer}) => void;
+  onView: (patch: StudyFilters) => void;
   onPart: (id: string) => void;
   onIsolate: () => void;
   onClear: () => void;

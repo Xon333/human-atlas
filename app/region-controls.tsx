@@ -1,16 +1,32 @@
-import type {StudySide, StudyLayer} from './study-region';
+import {
+  STUDY_SIDES,
+  STUDY_LAYERS,
+  isStudySide,
+  isStudyLayer,
+  type StudyFilters,
+} from './study-region';
+
+const SIDE_LABELS = {
+  right: {sl: 'Desno', en: 'Right'},
+  left: {sl: 'Levo', en: 'Left'},
+  both: {sl: 'Obe', en: 'Both'},
+};
+const LAYER_LABELS = {
+  bones: {sl: 'Kosti', en: 'Bones'},
+  muscles: {sl: 'Kosti in mišice', en: 'Bones + muscles'},
+  all: {sl: 'Vse plasti', en: 'All layers'},
+};
 
 export function RegionControls({
   side = 'both',
   layer = 'bones',
   onChange,
   sl = false,
-}: {
-  side?: StudySide;
-  layer?: StudyLayer;
+}: StudyFilters & {
   sl?: boolean;
-  onChange: (patch: {side?: StudySide; layer?: StudyLayer}) => void;
+  onChange: (patch: StudyFilters) => void;
 }) {
+  const locale = sl ? 'sl' : 'en';
   return (
     <div className="region-controls">
       <label className="region-side">
@@ -18,13 +34,14 @@ export function RegionControls({
         <select
           aria-label={sl ? 'Stran telesa' : 'Body side'}
           value={side}
-          onChange={(event) => onChange({side: event.target.value as StudySide})}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (isStudySide(value)) onChange({side: value});
+          }}
         >
-          {(['right', 'left', 'both'] as const).map((value) => (
+          {STUDY_SIDES.map((value) => (
             <option key={value} value={value}>
-              {sl
-                ? {right: 'Desno', left: 'Levo', both: 'Obe'}[value]
-                : {right: 'Right', left: 'Left', both: 'Both'}[value]}
+              {SIDE_LABELS[value][locale]}
             </option>
           ))}
         </select>
@@ -34,11 +51,16 @@ export function RegionControls({
         <select
           aria-label={sl ? 'Plasti predela' : 'Region layers'}
           value={layer}
-          onChange={(event) => onChange({layer: event.target.value as StudyLayer})}
+          onChange={(event) => {
+            const value = event.target.value;
+            if (isStudyLayer(value)) onChange({layer: value});
+          }}
         >
-          <option value="bones">{sl ? 'Kosti' : 'Bones'}</option>
-          <option value="muscles">{sl ? 'Kosti in mišice' : 'Bones + muscles'}</option>
-          <option value="all">{sl ? 'Vse plasti' : 'All layers'}</option>
+          {STUDY_LAYERS.map((value) => (
+            <option key={value} value={value}>
+              {LAYER_LABELS[value][locale]}
+            </option>
+          ))}
         </select>
       </label>
     </div>

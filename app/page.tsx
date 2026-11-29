@@ -47,7 +47,7 @@ import {
   type ResolvedAtlasLink,
 } from './course-navigation';
 import type {CourseConcept, CourseSelection, UnmappedObjective} from './course';
-import type {StudySide, StudyLayer} from './study-region';
+import type {StudyFilters} from './study-region';
 // Defining lazy does not fetch the renderer; only a validated route renders it.
 const AnatomyScene = lazy(() => import('./scene'));
 const initial: SceneState = {
@@ -471,7 +471,7 @@ export default function Home() {
     history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
     appliedHash.current = hash;
   };
-  const changeRegionView = (patch: {side?: StudySide; layer?: StudyLayer}) => {
+  const changeRegionView = (patch: StudyFilters) => {
     if (publicRegion)
       navigate({
         mode: 'region',

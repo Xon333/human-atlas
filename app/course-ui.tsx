@@ -4,7 +4,13 @@ import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
 import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
 import type {Part, Concept} from './anatomy';
-import {partSide, hasSourceSideConflict, type StudySide, type StudyLayer} from './study-region';
+import {
+  partSide,
+  hasSourceSideConflict,
+  type StudyFilters,
+  type StudySide,
+  type StudyLayer,
+} from './study-region';
 import type {
   CourseOverlay,
   CourseLinks,
@@ -268,7 +274,7 @@ export function CourseInspector({
   target?: Concept;
   side?: StudySide;
   layer?: StudyLayer;
-  onRegionView: (patch: {side?: StudySide; layer?: StudyLayer}) => void;
+  onRegionView: (patch: StudyFilters) => void;
   onOpenChange: (open: boolean) => void;
   onTerm: (term: CourseConcept) => void;
   onPart: (id: string) => void;

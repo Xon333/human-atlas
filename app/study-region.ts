@@ -1,8 +1,24 @@
 import type {Atlas, Part} from './anatomy';
 
-/** A view of existing catalogue groups, not a second set of models or a syllabus. */
-export type StudySide = 'right' | 'left' | 'both';
-export type StudyLayer = 'bones' | 'muscles' | 'all';
+export const STUDY_SIDES = ['right', 'left', 'both'] as const;
+export const STUDY_LAYERS = ['bones', 'muscles', 'all'] as const;
+export type StudySide = (typeof STUDY_SIDES)[number];
+export type StudyLayer = (typeof STUDY_LAYERS)[number];
+
+export interface StudyFilters {
+  side?: StudySide;
+  layer?: StudyLayer;
+}
+
+export function isStudySide(value: unknown): value is StudySide {
+  return STUDY_SIDES.some((side) => side === value);
+}
+
+export function isStudyLayer(value: unknown): value is StudyLayer {
+  return STUDY_LAYERS.some((layer) => layer === value);
+}
+
+/** A view of existing catalogue groups. */
 export interface StudyRegion {
   label?: string;
   conceptIds: string[];

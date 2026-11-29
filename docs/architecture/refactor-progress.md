@@ -64,3 +64,13 @@ The pass starts from the public atlas, private course consumer, and deployment b
 - Updated Vite within major version 8 and source-map-js within version 1.2. The package audit returned `found 0 vulnerabilities`.
 - A clean install on Node 22.13.0 passed 155 Vitest tests, 77 course checks, 32 exporter tests, the catalogue and interaction checks, and the public build.
 - The public build copied the exact tracked catalogue blob. The build reported a scene chunk above 500 kB.
+
+## Study filter batch
+
+- Study side and layer definitions now serve route validation, course validation, picker filters, and UI controls. Course evidence and laterality types are derived from their accepted values.
+- Independent review matched 660 link cases and 180 course decoder cases. Shared verification passed 155 Vitest tests and 77 course checks.
+- The final public build contains catalogue blob `0e22085db177ba8089d1a168135aea8524846152` and byte-matching attribution.
+
+## Remaining decisions
+
+See the [optimization pool](optimization-pool.md) for approval needed to change offline provenance, WebMCP search semantics, or historical browser commands. Real browser and native validation depends on a separate authorized check with its runtime and source inputs.

@@ -7,11 +7,14 @@ import {
   regionElements,
   partSide,
   hasSourceSideConflict,
+  isStudyLayer,
+  isStudySide,
+  type StudyFilters,
   type StudySide,
   type StudyLayer,
 } from './study-region.ts';
 
-export interface AtlasLink {
+export interface AtlasLink extends StudyFilters {
   mode: 'course' | 'region' | 'explorer';
   regionId?: string;
   courseId?: string;
@@ -22,8 +25,6 @@ export interface AtlasLink {
   context?: boolean;
   view?: View;
   isolate?: boolean;
-  side?: StudySide;
-  layer?: StudyLayer;
 }
 export interface ResolvedAtlasLink extends AtlasLink {
   elements: string[];
@@ -92,14 +93,8 @@ function validateLink(link: AtlasLink): void {
     'Invalid isolate mode',
   );
   requireLink(link.view === undefined || VIEWS.includes(link.view), 'Invalid camera view');
-  requireLink(
-    link.side === undefined || ['right', 'left', 'both'].includes(link.side),
-    'Invalid regional side',
-  );
-  requireLink(
-    link.layer === undefined || ['bones', 'muscles', 'all'].includes(link.layer),
-    'Invalid regional layer',
-  );
+  requireLink(link.side === undefined || isStudySide(link.side), 'Invalid regional side');
+  requireLink(link.layer === undefined || isStudyLayer(link.layer), 'Invalid regional layer');
 }
 
 /** Empty hash opens the lightweight chooser. Invalid links must be shown as errors, not silently retargeted. */
@@ -362,7 +357,6 @@ export function resolveAtlasRoute(
 }
 
 type PickerTarget = Pick<AtlasLink, 'structureId' | 'meshId'>;
-type RegionFilters = Pick<AtlasLink, 'side' | 'layer'>;
 
 function singleTargetSide(atlas: Atlas, ids: readonly string[]): 'left' | 'right' | undefined {
   if (ids.length === 0) return undefined;
@@ -381,9 +375,9 @@ function pickerFilters(
   atlas: Atlas,
   scope: string[],
   ids: string[],
-  {side, layer}: RegionFilters,
+  {side, layer}: StudyFilters,
   defaultLayer: StudyLayer,
-): RegionFilters {
+): StudyFilters {
   const includesTarget = (side: StudySide, layer: StudyLayer) =>
     regionElements(atlas, scope, side, layer).some((id) => ids.includes(id));
   if (hasSourceSideConflict(ids)) side = 'both';

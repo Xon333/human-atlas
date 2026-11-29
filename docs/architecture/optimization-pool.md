@@ -6,6 +6,7 @@
 | Build dependency audit | The baseline dependency audit reports high-severity findings in Vite and source-map-js. | Update within the existing major lines and repeat the public build guard. | Completed |
 | Navigation application | The page resolves a hash already checked by the route resolver. Course defaults and picker filters have multiple owners. | Resolve each route once. Keep validated route state and picker filter policy in navigation. | Completed |
 | Catalogue and UI ownership | Region and system types duplicate existing declarations. Public controls import a generic link button from course UI. | Derive catalogue types from their owners and let both panels import the common control. | Completed |
+| Study filter values | Course and hash validation list sides and layers independently. The controls repeat the option values. | Derive the types, validation, and controls from one owned vocabulary. | Completed |
 | Course source links | UI, runtime, and source checker write parts of the same route grammar. | Share one route codec. Retain accepted encodings and PDF fragment handling. | Completed |
 | Course membership | Selection and region validation each derive ordered mesh unions. | Reuse one union operation. Preserve diagnostics, source order, and distinct membership checks. | Completed |
 | Catalogue hashing | Several Node consumers write the Git blob header and hash independently. | Share the Node implementation. Keep browser and Python native. Verify with Git. | Completed |

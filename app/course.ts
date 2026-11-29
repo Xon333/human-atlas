@@ -1,9 +1,11 @@
 import type {Atlas, Concept} from './anatomy';
-import type {StudyRegion, StudySide, StudyLayer} from './study-region';
+import {isStudyLayer, isStudySide, type StudyRegion} from './study-region.ts';
 
 export const SPACE_O_COURSE_ID = 'spaceo-uni-anatomija';
-export type Evidence = 'course-material' | 'student-reported-emphasis' | 'bonus';
-export type Laterality = 'right' | 'left' | 'bilateral' | 'midline';
+const EVIDENCE = ['course-material', 'student-reported-emphasis', 'bonus'] as const;
+const LATERALITIES = ['right', 'left', 'bilateral', 'midline'] as const;
+export type Evidence = (typeof EVIDENCE)[number];
+export type Laterality = (typeof LATERALITIES)[number];
 export interface CourseLabels {
   sl: string;
   la: string;
@@ -136,11 +138,9 @@ function labels(value: unknown, context: string): CourseLabels {
   return {sl: text(item.sl, `${context}.labels.sl`), la: text(item.la, `${context}.labels.la`)};
 }
 function laterality(value: unknown, context: string): Laterality {
-  requireValue(
-    ['right', 'left', 'bilateral', 'midline'].includes(value as string),
-    `${context}: invalid laterality`,
-  );
-  return value as Laterality;
+  const side = LATERALITIES.find((item) => item === value);
+  requireValue(side, `${context}: invalid laterality`);
+  return side;
 }
 function httpsUrl(value: unknown, context: string): string {
   const result = text(value, context);
@@ -370,16 +370,14 @@ export function validateCourseOverlay(
     return ids;
   };
   const evidence = (item: Record<string, unknown>, ids: string[], context: string): Evidence => {
-    requireValue(
-      ['course-material', 'student-reported-emphasis', 'bonus'].includes(item.evidence as string),
-      `${context}: invalid evidence category`,
-    );
-    if (item.evidence !== 'course-material')
+    const category = EVIDENCE.find((value) => value === item.evidence);
+    requireValue(category, `${context}: invalid evidence category`);
+    if (category !== 'course-material')
       requireValue(
         ids.some((id) => bindings[id].capture),
         `${context}: reported emphasis or bonus requires an original capture`,
       );
-    return item.evidence as Evidence;
+    return category;
   };
   const taughtConcepts = new Map<string, CourseConcept>();
   for (const raw of list(course.concepts, 'concepts')) {
@@ -449,19 +447,13 @@ export function validateCourseOverlay(
         elements.every((mesh) => expected.has(mesh)),
         `${id}: region must contain every taught target`,
       );
-      requireValue(
-        ['right', 'left', 'both'].includes(input.defaultSide as string),
-        `${id}: invalid regional side`,
-      );
-      requireValue(
-        ['bones', 'muscles', 'all'].includes(input.defaultLayer as string),
-        `${id}: invalid regional layer`,
-      );
+      requireValue(isStudySide(input.defaultSide), `${id}: invalid regional side`);
+      requireValue(isStudyLayer(input.defaultLayer), `${id}: invalid regional layer`);
       region = {
         conceptIds: regionConcepts,
         elements: regionMeshes,
-        defaultSide: input.defaultSide as StudySide,
-        defaultLayer: input.defaultLayer as StudyLayer,
+        defaultSide: input.defaultSide,
+        defaultLayer: input.defaultLayer,
         ...(input.label !== undefined ? {label: text(input.label, `${id}.region.label`)} : {}),
       };
     }

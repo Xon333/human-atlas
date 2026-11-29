@@ -50,16 +50,24 @@ flowchart TD
 | [Partitioner](../../scripts/partition-anatomy.mjs) and [course export](../../scripts/export-course.py) | Offline tools own deterministic geometry partitioning and validated course export. SpaceO owns course authoring and source provenance. |
 | [WebMCP adapter](../../app/agent-tools.ts) | Optional tools expose catalogue search and selection when the browser supports them. |
 
-## Core model
+## Essential complexity
 
 - A mesh is a `Part` with a stable source ID and geometry descriptor. A `Concept` orders its member mesh IDs. Material systems and anatomical classes serve different purposes.
 - A public region refers to catalogue members. A course selection has authored targets and may provide a wider study region. An unmapped objective can reference a context selection.
 - Shareable state enters as a scene link. The resolver validates the link before the page can load geometry. The resolved render scope and highlighted targets serve separate purposes.
 - The catalogue remains the source for link and snapshot validation. A scene projection uses the original geometry offsets and chunk URLs.
-- The private consumer and Python producer validate across their own process boundaries. Browser and Node hash the same Git blob bytes using their native crypto APIs.
+- The private consumer and Python producer each validate data at their process boundary. Browser and Node hash the same Git blob bytes using their native crypto APIs.
 
 ## Compatibility boundaries
 
 - Preserve the exact [catalogue and geometry checks](../REGIONAL-ATLAS.md), source mesh IDs, and [BodyParts3D attribution](../../public/ATTRIBUTION.md).
 - Preserve [v1 course snapshots, source URLs, and scene links](../course-runtime.md). Plain LAN HTTP keeps the existing server-side catalogue check.
 - The opening region chooser works without course data, WebMCP, or WebGL. The public build guard checks inputs, imports, and output.
+
+
+## Architecture checks
+
+- Type-aware lint rejects import cycles. Compiler types keep catalogue records separate from the scene and course load state.
+- Contract tests cover exact catalogue and geometry bytes, ordered mesh membership, route compatibility, and source containment.
+- The pre-commit hook and CI use the same verification command. The public build guard checks client imports and copied assets.
+- The [optimization pool](optimization-pool.md) tracks accidental complexity, the design used to remove it, and work that requires a decision.
