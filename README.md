@@ -2,7 +2,7 @@
 
 Study anatomy by region with React and Three.js. Human Atlas retains **2,234 individually selectable meshes**, **15 anatomical systems** and **3,432 named concepts** from the BodyParts3D adult male reference.
 
-**[Explore the live demo](https://human-atlas-seven.vercel.app)**
+[Run locally](#run-locally) · [Explore the atlas](#explore)
 
 The opening region chooser does not start WebGL or load geometry. Choose an anatomical assembly, follow a direct study link, or explicitly open Full Body Explorer. The interface is dark from first paint.
 
