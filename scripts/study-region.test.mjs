@@ -173,22 +173,28 @@ test('explicit isolation, filters and Unicode targets survive route round trips'
   ])
     assert.throws(() => parseAtlasLink(hash));
 });
-test('unmapped context never acquires a highlighted target from a regional union', () => {
+test('unmapped objectives restore side-filtered context without highlighting a mesh', () => {
   const f = fixture(),
     course = validateCourseOverlay(f.course, f.atlas, f.catalogBlobSha);
-  const result = resolveAtlasLink(
+  const objective = {
+    mode: 'course',
+    courseId: course.courseId,
+    objectiveId: course.unmappedObjectives[0].id,
+    context: true,
+  };
+  for (const {link, expectedContext} of [
+    {link: objective, expectedContext: course.selections[0].region.elements},
     {
-      mode: 'course',
-      courseId: course.courseId,
-      objectiveId: course.unmappedObjectives[0].id,
-      context: true,
+      link: {...objective, side: 'left', view: 'right-side'},
+      expectedContext: ['sample-left', 'sample-midline', 'sample-explorer'],
     },
-    f.atlas,
-    course,
-  );
-  assert.deepEqual(result.elements, []);
-  assert.deepEqual(result.scopeElements, []);
-  assert.deepEqual(new Set(result.contextElements), new Set(course.selections[0].region.elements));
+  ]) {
+    const saved = serializeAtlasLink(link);
+    const result = resolveAtlasLink(parseAtlasLink(saved), f.atlas, course);
+    assert.deepEqual(result.elements, []);
+    assert.deepEqual(result.scopeElements, []);
+    assert.deepEqual(new Set(result.contextElements), new Set(expectedContext));
+  }
 });
 test('laterality does not invent a side for midline or compound bilateral names', () => {
   for (const name of ['femur', 'right and left structure', 'midline'])

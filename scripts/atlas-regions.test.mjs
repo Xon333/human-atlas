@@ -2,6 +2,7 @@ import {test} from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {ATLAS_REGIONS, atlasRegions, atlasRegion, regionForElements} from '../app/atlas-regions.ts';
+import {resolveAtlasRoute} from '../app/course-navigation.ts';
 import {regionElements, hasSourceSideConflict} from '../app/study-region.ts';
 
 const atlas = JSON.parse(fs.readFileSync(new URL('../public/models/atlas.json', import.meta.url)));
@@ -90,6 +91,23 @@ test('composite limb and joint views retain crossing meshes whole and reuse thei
       assert.ok(region(joint).elements.includes(partByName(name).id), `${String(joint)}: ${name}`);
   assert.ok(region('back').elements.includes(partByName('Atlas').id));
   assert.ok(region('back').elements.includes(partByName('Sacrum').id));
+});
+
+test('the saved elbow view selects the right brachialis and shows both attachment bones', () => {
+  const route = resolveAtlasRoute(
+    '#region=elbow&structure=FMA37667&mesh=FJ1486&side=right&layer=muscles&view=right-side',
+    atlas,
+    null,
+    false,
+  );
+  assert.equal(route.status, 'scene');
+  const {elements, scopeElements, view, isolate} = route.resolved;
+  assert.deepEqual(elements, [partByName('Right brachialis').id]);
+  assert.equal(view, 'right-side');
+  assert.notEqual(isolate, true);
+  for (const name of ['Right brachialis', 'Right humerus', 'Right ulna'])
+    assert.ok(scopeElements.includes(partByName(name).id), name);
+  assert.ok(!scopeElements.includes(partByName('Left brachialis').id));
 });
 
 test('head includes every source tooth and lip while the anterior window excludes cervical structures', () => {
