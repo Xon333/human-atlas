@@ -46,7 +46,7 @@ The content owner authors the lesson and reviews the poses. Human Atlas owns the
 ## Acceptance before expanding to another region
 
 - At 390 × 844 and 1440 px, reach the captions, pose controls and source return without horizontal scrolling. Check that the first media request follows **Open motion** and closing it stops playback.
-- Reload and Back/Forward restore the structure, side, layer, camera preset and isolation choice. An unmapped objective keeps zero selected meshes even with its context visible. [Regional browser checks](../scripts/regional-browser-checks.mjs)
+- Reload and Back/Forward restore the structure, side, layer, camera preset and isolation choice. An unmapped objective keeps zero selected meshes even with its context visible. [Regional browser checks](../scripts/validate-region-first-browser.mjs)
 - The private inspector opens the bound note heading and PDF page. The public build opens its region chooser without course material. [Public build boundary](course-runtime.md#public-build-boundary)
 - Credit the creator, license and adaptations of original or openly licensed motion art. Retain the BodyParts3D CC BY 4.0 credit. AnatoBase's standard plans restrict redistribution of its plates and photos. [BodyParts3D credits](../public/ATTRIBUTION.md) · [AnatoBase license](https://anatobase.com/en/pages/license)
 

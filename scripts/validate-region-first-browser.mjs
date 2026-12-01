@@ -6,12 +6,7 @@ import {mkdir, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseAtlasLink, resolveAtlasLink, serializeAtlasLink} from '../app/course-navigation.ts';
-import {
-  COURSE_SOURCE_PREFIX,
-  obsidianUrl,
-  spaceoSourceUrl,
-  courseSourceUrl,
-} from '../app/course-sources.ts';
+import {COURSE_SOURCE_PREFIX, courseSourceUrl, noteSourceLinks} from '../app/course-sources.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const geometryPath = (url) => /\/models\/[^/]+\.bin(?:\.gz)?$/.test(new URL(url).pathname);
@@ -622,25 +617,14 @@ export async function checkRegionFirst({
         await page.locator('.bottom-dock .dock-current').click();
         await page.locator('.source-disclosure summary').click();
         const expectedHrefs = selection.noteBindingIds.flatMap((id) => {
-          const binding = course.noteBindings[id],
-            hrefs = [];
-          // Match the public helpers and SourceLinks' optional-link behavior.
-          try {
-            if (runtime.links.vaultName)
-              hrefs.push(
-                obsidianUrl(binding.note.path, runtime.links.vaultName, {
-                  heading: binding.note.heading,
-                  vaultRoot: runtime.links.vaultRoot,
-                }),
-              );
-          } catch {
-            /* Invalid optional deployment link is omitted by UI. */
-          }
-          try {
-            if (runtime.links.noteBaseUrl)
-              hrefs.push(spaceoSourceUrl(binding.note.route, runtime.links.noteBaseUrl));
-          } catch {
-            /* Other bound sources still work. */
+          const binding = course.noteBindings[id];
+          const hrefs = [];
+          if (binding.note.canonicalUrl) {
+            hrefs.push(binding.note.canonicalUrl);
+          } else {
+            const {native, browser} = noteSourceLinks(binding.note, runtime.links);
+            if (native) hrefs.push(native);
+            if (browser) hrefs.push(browser);
           }
           hrefs.push(courseSourceUrl(id, {kind: 'pdf', page: binding.courseSource.page}));
           binding.figures.forEach((figure, index) =>
