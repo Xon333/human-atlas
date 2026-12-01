@@ -1006,14 +1006,19 @@ export default function Home() {
         <div className="loading glass" role="status">
           <Activity size={18} />
           <div>
-            <strong>{courseMode ? 'Priprava predela' : 'Preparing anatomy'}</strong>
+            <strong id="loading-label">
+              {courseMode ? 'Priprava predela' : 'Preparing anatomy'}
+            </strong>
             <span>
               {progress}% ·{' '}
               {state.scope?.length ?? state.context?.length ?? atlas?.parts.length ?? 0} pieces
             </span>
-            <div className="loading-track">
-              <i style={{width: `${progress}%`}} />
-            </div>
+            <progress
+              className="loading-track"
+              aria-labelledby="loading-label"
+              value={progress}
+              max={100}
+            />
           </div>
         </div>
       )}
