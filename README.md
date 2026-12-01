@@ -17,11 +17,13 @@ The opening region chooser does not start WebGL or load geometry. Choose an anat
 
 ## UNI study mode
 
-An optional private runtime connects the atlas to SpaceO's validated anatomy course overlay. Direct study links resolve the requested region before starting 3D. Selecting a name or mesh highlights it within the surrounding anatomy, preserving the regional list and camera. Side and layer controls refine the assembly; isolation remains explicit. All seven accepted course selections keep their source links and terminology.
+An optional private runtime connects the atlas to SpaceO's validated anatomy course overlay. Direct study links resolve the requested region before starting 3D. Selecting a name or mesh highlights it within the surrounding anatomy, preserving the regional list and camera. Side and layer controls refine the assembly; isolation remains explicit. Each authored selection keeps its source links and terminology.
 
 The regional list preserves authored Slovenian/Latin/English terms and their learning order, then includes additional source-named meshes for context. Those additional meshes do not acquire teaching labels, evidence or exam requirements. A region's navigation label can describe the whole anatomical area while the original teaching-selection label and sources remain available in its disclosure. Existing taught-structure links also recover their authored region.
 
 Objectives without verified model geometry are identified in their original sources. Their optional context view shows surrounding anatomy in its normal material, with **no target highlight**. Course data stays in SpaceO or ignored local runtime inputs; it is never part of the public static build.
+
+The proposed [UNI anatomy roadmap](docs/uni-anatomy-roadmap.md) starts with one muscle's attachments and an original elbow-flexion study.
 
 See [runtime configuration and scene links](docs/course-runtime.md), [regional geometry](docs/REGIONAL-ATLAS.md) and [integration and native state](docs/NATIVE.md). The authorized regional cutover is complete; [the deployment record](docs/REGIONAL-DEPLOYMENT.md) identifies the exact serving application and recovery. A repository merge does not itself deploy another build or synchronize the Mac vault.
 
