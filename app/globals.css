@@ -517,16 +517,27 @@ button.active {
   margin-top: 5px;
 }
 .loading-track {
-  height: 2px;
+  display: block;
   width: 210px;
   max-width: 100%;
   margin-top: 12px;
-  background: var(--border);
 }
-.loading-track i {
-  display: block;
-  height: 100%;
-  background: var(--primary);
+@media (forced-colors: none) {
+  .loading-track {
+    appearance: none;
+    height: 2px;
+    border: 0;
+    background: var(--border);
+  }
+  .loading-track::-webkit-progress-bar {
+    background: var(--border);
+  }
+  .loading-track::-webkit-progress-value {
+    background: var(--primary);
+  }
+  .loading-track::-moz-progress-bar {
+    background: var(--primary);
+  }
 }
 .error {
   flex-direction: column;

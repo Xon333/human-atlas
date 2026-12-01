@@ -318,10 +318,12 @@ export async function checkRegionFirst({
     await page.route('**/models/**', uncached);
     try {
       await page.goto('about:blank');
-      await page.goto(home.href, {waitUntil: 'domcontentloaded', timeout});
-      await page.getByRole('heading', {name: 'Choose a region.', exact: true}).waitFor({timeout});
+      await Promise.all([
+        page.waitForResponse('**/api/course', {timeout}),
+        page.goto(home.href, {waitUntil: 'domcontentloaded', timeout}),
+      ]);
+      await page.getByRole('heading', {name: 'Choose a region', exact: true}).waitFor({timeout});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor({timeout});
-      await page.waitForLoadState('networkidle', {timeout});
       await noScene('Cold blank chooser');
       await screenshot('chooser-desktop');
       record('Cold blank chooser has no canvas, lazy scene module or geometry');
@@ -341,7 +343,26 @@ export async function checkRegionFirst({
         return resolved;
       };
       phase = 'hand';
-      await page.getByRole('link', {name: 'Hand', exact: true}).click();
+      // Let one chunk finish so the percentage stays between 0 and 100 during the check.
+      const handChunks = [];
+      const holdAfterFirst = (route) => {
+        handChunks.push(route);
+        if (handChunks.length === 1) return route.continue();
+      };
+      await page.route(geometryPath, holdAfterFirst);
+      try {
+        await page.getByRole('link', {name: 'Hand', exact: true}).click();
+        const status = page.getByRole('status');
+        const percent = await status.getByText(/^[1-9]\d?% ·/).innerText({timeout});
+        const meter = status.getByRole('progressbar', {name: 'Preparing anatomy', exact: true});
+        assert.deepEqual(
+          await meter.evaluate((el) => [el.tagName, el.value, el.max], undefined, {timeout}),
+          ['PROGRESS', Number.parseInt(percent, 10), 100],
+        );
+      } finally {
+        await page.unroute(geometryPath, holdAfterFirst);
+        await Promise.all(handChunks.slice(1).map((chunk) => chunk.continue()));
+      }
       await state('main', 'data-region', 'hand');
       await ready();
       await checkAssembly();
