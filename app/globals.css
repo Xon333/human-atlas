@@ -1101,3 +1101,43 @@ body:has(.detail-sheet) [data-slot='sheet-overlay'] {
     padding: 0 2px;
   }
 }
+
+.part-hover,
+button.anatomy-label {
+  position: absolute;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--foreground);
+  padding: 4px 7px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.part-hover {
+  pointer-events: none;
+}
+.anatomy-label {
+  cursor: pointer;
+}
+.anatomy-label::before {
+  content: '';
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  width: 14px;
+  border-top: 1px solid currentColor;
+  pointer-events: none;
+}
+.anatomy-label[data-side='left']::before {
+  right: auto;
+  left: 100%;
+}
+.anatomy-label[aria-pressed='true'] {
+  border-color: var(--highlight);
+  color: var(--highlight);
+}
+.anatomy-label:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

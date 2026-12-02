@@ -525,6 +525,143 @@ export async function checkRegionFirst({
       assert.equal(await page.locator('canvas').count(), 0);
       await retired(explorer, 'Return home disposes Full Body Explorer');
 
+      phase = 'elbow';
+      const elbowLink = {
+        mode: 'region',
+        regionId: 'elbow',
+        side: 'right',
+        layer: 'muscles',
+        view: 'right-side',
+        structureId: 'FMA37667',
+        meshId: 'FJ1486',
+      };
+      await page.goto(home.href + serializeAtlasLink(elbowLink), {waitUntil: 'domcontentloaded'});
+      await ready();
+      const elbow = await live('Right elbow');
+      const elbowScope = expected().scopeElements.length;
+      await page.locator('.bottom-dock .dock-current').click();
+      const inspector = page.locator('.region-detail');
+      const row = inspector.locator('[data-mesh="FJ1486"]');
+      const muscleLabel = page.locator('.anatomy-label[data-mesh="FJ1486"]');
+      const clear = inspector.getByRole('button', {name: 'Clear highlight'});
+      const muscleAnchor = () =>
+        muscleLabel.evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return {
+            x: button.dataset.side === 'right' ? box.left - 14 : box.right + 14,
+            y: box.top + box.height / 2,
+          };
+        });
+      const tooltip = page.locator('.part-hover');
+      const assertTarget = async () => {
+        await state('main', 'data-active-structure', 'FMA37667');
+        assert.equal(route().meshId, 'FJ1486');
+        assert.equal(route().view, 'right-side');
+        await state('.scene', 'data-highlighted-parts', 1);
+        await state('.scene', 'data-visible-parts', elbowScope);
+        assert.equal(await row.getAttribute('aria-pressed'), 'true');
+        assert.deepEqual(await live('Brachialis in context'), elbow);
+      };
+      for (const [width, height] of [
+        [1440, 1000],
+        [390, 844],
+      ]) {
+        await page.setViewportSize({width, height});
+        await assertTarget();
+        await muscleLabel.waitFor({state: 'visible', timeout});
+        await inspector.evaluate(async (panel) => {
+          await Promise.all(panel.getAnimations().map((animation) => animation.finished));
+        });
+        await page.waitForFunction(
+          () => {
+            const elements = [...document.querySelectorAll('.anatomy-label')];
+            const bounds = document.querySelector('.region-detail').getBoundingClientRect();
+            if (
+              bounds.left < 0 ||
+              bounds.right > innerWidth ||
+              bounds.top < 0 ||
+              bounds.bottom > innerHeight
+            )
+              return false;
+            const seen = [bounds];
+            for (const label of elements) {
+              if (getComputedStyle(label).visibility === 'hidden') {
+                if (label.tabIndex >= 0) return false;
+                continue;
+              }
+              const box = label.getBoundingClientRect();
+              if (
+                label.tabIndex !== 0 ||
+                box.left < 0 ||
+                box.top < 0 ||
+                box.right > innerWidth ||
+                box.bottom > innerHeight ||
+                seen.some(
+                  (rect) =>
+                    rect.left < box.right &&
+                    rect.right > box.left &&
+                    rect.top < box.bottom &&
+                    rect.bottom > box.top,
+                ) ||
+                document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== label
+              )
+                return false;
+              seen.push(box);
+            }
+            return seen.length > 1;
+          },
+          null,
+          {timeout},
+        );
+        const surface = await muscleAnchor();
+        await page.mouse.move(surface.x, surface.y);
+        await tooltip.waitFor({state: 'visible', timeout});
+        assert.equal(await tooltip.textContent(), 'Right brachialis');
+        await page.mouse.move(1, 1);
+        await tooltip.waitFor({state: 'hidden', timeout});
+        await screenshot(`elbow-inspector-${width}x${height}`);
+      }
+      await clear.click();
+      await muscleLabel.click();
+      await assertTarget();
+      await clear.click();
+      await row.focus();
+      await page.keyboard.press('Space');
+      await assertTarget();
+      await clear.click();
+      await muscleLabel.focus();
+      await page.keyboard.press('Enter');
+      await assertTarget();
+      assert.equal(await muscleLabel.evaluate((button) => button === document.activeElement), true);
+
+      await clear.click();
+      await state('.anatomy-label[data-mesh="FJ1486"]', 'aria-pressed', false);
+      const anchor = await muscleAnchor();
+      await page.mouse.move(anchor.x, anchor.y);
+      await tooltip.waitFor({state: 'visible', timeout});
+      assert.equal(await tooltip.textContent(), 'Right brachialis');
+      await state('main', 'data-selected-count', 0);
+      await page.mouse.click(anchor.x, anchor.y);
+      await assertTarget();
+      await inspector.getByRole('button', {name: 'Isolate', exact: true}).click();
+      await state('.scene', 'data-visible-parts', 1);
+      assert.equal(await page.locator('.anatomy-label:visible').count(), 1);
+      await inspector.getByRole('button', {name: 'Show assembly', exact: true}).click();
+      await state('.scene', 'data-visible-parts', elbowScope);
+      await page.mouse.move(anchor.x, anchor.y);
+      await page.mouse.move(1, 1);
+      await tooltip.waitFor({state: 'hidden', timeout});
+      record(
+        'Elbow mesh, list and keyboard-accessible labels select the same catalogue target in context',
+        {mesh: 'FJ1486', structure: 'FMA37667', visibleParts: elbowScope},
+      );
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', {name: 'Human Atlas 3D', exact: true}).click();
+      await state('main', 'data-mode', 'chooser');
+      await retired(elbow, 'Return home releases elbow labels and geometry');
+      assert.equal(await page.locator('.anatomy-label').count(), 0);
+      await page.setViewportSize(desktopViewport);
+
       const courseResponse = await page.request.get(new URL('/api/course', home).href);
       const available =
         courseResponse.ok() &&

@@ -6,6 +6,7 @@ import {mergePickerGeometries} from './model-geometry';
 import {GpuFrameGate, VisibleFrameClock, updateVisibleControls} from './scene-frame';
 import {createExplosionLayout} from './explosion-layout';
 import {decodeModelResponse, loadModelChunks} from './model-download';
+import {createElbowLabels} from './elbow-labels';
 import {PointerTap} from './pointer-tap';
 import {CAMERA_VIEWS, type View} from './camera-views';
 import {SYSTEMS, type SystemId} from './anatomy';
@@ -26,7 +27,8 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     select = useRef(onSelect),
     progress = useRef(onProgress),
     error = useRef(onError),
-    invalidate = useRef<() => void>(() => {});
+    invalidate = useRef<() => void>(() => {}),
+    resetHover = useRef<() => void>(() => {});
   latest.current = {state, visibility};
   select.current = onSelect;
   progress.current = onProgress;
@@ -68,9 +70,12 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       el.clientHeight > 0;
     // One pending frame at most. Camera damping and explicit animation keep it alive;
     // a settled or hidden viewer has no frame callback or polling timer.
+    const requestFrame = () => {
+      if (!frame && !inFrame && canRender()) frame = requestAnimationFrame(animate);
+    };
     const requestRender = () => {
       dirty = true;
-      if (!frame && !inFrame && canRender()) frame = requestAnimationFrame(animate);
+      requestFrame();
     };
     const suspend = () => {
       cancelAnimationFrame(frame);
@@ -81,7 +86,10 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       if (canRender()) {
         frameClock.reset();
         requestRender();
-      } else suspend();
+      } else {
+        clearHover();
+        suspend();
+      }
     };
     let lastState: SceneState | null = null;
     const abort = new AbortController();
@@ -117,7 +125,6 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     controls.maxDistance = 40;
     controls.minPolarAngle = 0.00001;
     controls.maxPolarAngle = Math.PI - 0.00001;
-    controls.addEventListener('change', requestRender);
     const pmrem = new T.PMREMGenerator(renderer),
       room = new RoomEnvironment(),
       env = pmrem.fromScene(room, 0.04);
@@ -185,7 +192,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
           .add(new T.Vector3().fromArray(p.bounds[1]))
           .multiplyScalar(0.5),
       );
-    const pickMaterial = new T.MeshBasicMaterial();
+    const pickMaterial = new T.MeshBasicMaterial({side: T.DoubleSide});
     materials.push(pickMaterial);
     const batches: {mesh: T.Mesh; indices: number[]}[] = [];
     const offsets: T.Vector3[] = [],
@@ -235,10 +242,12 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     };
     let targets: Target[] = [];
     const projected = new T.Vector3();
+    const vertex = new T.Vector3();
     const findTarget = (x: number, y: number, radius: number) => {
       let best = -1,
         score = Infinity;
       for (const t of targets) {
+        if (!pickable(t.index)) continue;
         const dx = Math.max(t.left - x, 0, x - t.right),
           dy = Math.max(t.top - y, 0, y - t.bottom),
           distance = Math.hypot(dx, dy);
@@ -396,6 +405,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         return;
       }
       layoutKey = '';
+      invalidateProjection();
       lastState = null;
       lastIsolate = 'resize';
       renderer.setPixelRatio(
@@ -420,44 +430,41 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       tap = new PointerTap(),
       worldBox = new T.Box3(),
       hitPoint = new T.Vector3();
-    const down = (e: PointerEvent) => {
+    let hoverPoint: {clientX: number; clientY: number} | null = null,
+      hoverDirty = false,
+      labelsDirty = false,
+      hasSolid = false;
+    const anchors = new Map<number, {x: number; y: number} | null>();
+    let labels: ReturnType<typeof createElbowLabels> | undefined;
+    let labelConcepts: SceneState['labelConcepts'];
+    const clearHover = () => {
+      hoverPoint = null;
+      hoverDirty = false;
       hover.hidden = true;
-      tap.down(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch' ? 12 : 5);
+      renderer.domElement.style.cursor = 'grab';
     };
-    const move = (e: PointerEvent) => {
-      tap.move(e.pointerId, e.clientX, e.clientY);
-      if (e.buttons || amount < 0.5 || e.pointerType === 'touch') {
-        hover.hidden = true;
-        return;
-      }
-      const rect = el.getBoundingClientRect(),
-        x = e.clientX - rect.left,
-        y = e.clientY - rect.top,
-        index = findTarget(x, y, 12);
-      hover.hidden = index < 0;
-      renderer.domElement.style.cursor = index < 0 ? 'grab' : 'pointer';
-      if (index >= 0) {
-        hover.textContent = parts[index].name;
-        hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 260))}px`;
-        hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
-      }
+    const invalidateProjection = () => {
+      anchors.clear();
+      labelsDirty = true;
+      hoverDirty = !!hoverPoint;
     };
-    const cancel = (e: PointerEvent) => tap.cancel(e.pointerId);
-    const up = (e: PointerEvent) => {
-      const validTap = tap.up(e.pointerId, e.clientX, e.clientY);
-      if (!validTap || !ready) return;
-      const rect = renderer.domElement.getBoundingClientRect();
-      pointer.set(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        (-(e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
+    const cameraChanged = () => {
+      invalidateProjection();
+      requestRender();
+    };
+    controls.addEventListener('start', clearHover);
+    controls.addEventListener('change', cameraChanged);
+    const pickable = (i: number) =>
+      data[i * 4 + 3] > 0.5 &&
+      latest.current.visibility.includes(parts[i]) &&
+      !(hasSolid && parts[i].system === 'integumentary');
+    const pickMesh = (x: number, y: number) => {
+      pointer.set((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2);
       raycaster.setFromCamera(pointer, camera);
       let nearest = Infinity,
         found = -1;
-      const hasSolid = parts.some((p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5);
       pickers.forEach((mesh, i) => {
-        if (!mesh || data[i * 4 + 3] < 0.5 || (hasSolid && parts[i].system === 'integumentary'))
-          return;
+        if (!mesh || !pickable(i)) return;
         worldBox.copy(bounds[i]).translate(mesh.position);
         if (!raycaster.ray.intersectBox(worldBox, hitPoint)) return;
         const hits = raycaster.intersectObject(mesh, false);
@@ -466,21 +473,106 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
           found = i;
         }
       });
-      if (found < 0 && amount > 0.45)
-        found = findTarget(
-          e.clientX - rect.left,
-          e.clientY - rect.top,
-          e.pointerType === 'touch' ? 24 : 16,
-        );
-      if (found >= 0) {
-        hover.hidden = true;
-        select.current(parts[found].id);
+      return found;
+    };
+    // A name can point only to a screen position whose frontmost mesh owns that name.
+    // Try the centre first, then a bounded sample of its actual surface for curved or partly covered parts.
+    const labelAnchor = (i: number) => {
+      if (anchors.has(i)) return anchors.get(i) ?? null;
+      const mesh = pickers[i];
+      let anchor = null;
+      if (mesh && pickable(i)) {
+        const vertices = mesh.geometry.getAttribute('position');
+        const indices = mesh.geometry.getIndex()!;
+        const {start, count} = mesh.geometry.drawRange;
+        for (let sample = 0; sample <= 16; sample++) {
+          if (!sample) projected.copy(centers[i]);
+          else {
+            // Picker attributes span a merged batch. Only these indexed triangles belong to this mesh.
+            const face = start + 3 * Math.floor(((sample - 0.5) / 16) * (count / 3));
+            projected.set(0, 0, 0);
+            for (let k = face; k < face + 3; k++)
+              projected.add(vertex.fromBufferAttribute(vertices, indices.getX(k)));
+            projected.multiplyScalar(1 / 3);
+          }
+          projected.add(mesh.position).project(camera);
+          if (Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1 || Math.abs(projected.z) > 1)
+            continue;
+          const x = Math.round(((projected.x + 1) * el.clientWidth) / 2);
+          const y = Math.round(((1 - projected.y) * el.clientHeight) / 2);
+          if (pickMesh(x, y) === i) {
+            anchor = {x, y};
+            break;
+          }
+        }
       }
+      anchors.set(i, anchor);
+      return anchor;
+    };
+    const pickTarget = (x: number, y: number, radius: number) => {
+      const found = pickMesh(x, y);
+      return found < 0 && amount > 0.45 ? findTarget(x, y, radius) : found;
+    };
+    const down = (e: PointerEvent) => {
+      clearHover();
+      tap.down(e.pointerId, e.clientX, e.clientY, e.pointerType === 'touch' ? 12 : 5);
+    };
+    const move = (e: PointerEvent) => {
+      tap.move(e.pointerId, e.clientX, e.clientY);
+      if (!ready || e.buttons || e.pointerType === 'touch' || (!labelConcepts && amount < 0.5)) {
+        clearHover();
+        return;
+      }
+      if (hoverPoint?.clientX === e.clientX && hoverPoint.clientY === e.clientY) return;
+      hoverPoint = {clientX: e.clientX, clientY: e.clientY};
+      hoverDirty = true;
+      requestFrame();
+    };
+    const updateHover = () => {
+      if (!hoverPoint || !hoverDirty) return;
+      hoverDirty = false;
+      const rect = el.getBoundingClientRect();
+      const x = hoverPoint.clientX - rect.left,
+        y = hoverPoint.clientY - rect.top;
+      const index = labelConcepts
+        ? pickTarget(x, y, 12)
+        : amount > 0.45
+          ? findTarget(x, y, 12)
+          : -1;
+      hover.hidden = index < 0;
+      renderer.domElement.style.cursor = index < 0 ? 'grab' : 'pointer';
+      if (index >= 0) {
+        hover.textContent = parts[index].name;
+        hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 180))}px`;
+        hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
+      }
+    };
+    const cancel = (e: PointerEvent) => {
+      tap.cancel(e.pointerId);
+      clearHover();
+    };
+    const chooseMesh = (index: number) => {
+      if (ready && index >= 0 && pickable(index)) {
+        clearHover();
+        select.current(parts[index].id);
+      }
+    };
+    const up = (e: PointerEvent) => {
+      if (!tap.up(e.pointerId, e.clientX, e.clientY) || !ready) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left,
+        y = e.clientY - rect.top;
+      chooseMesh(pickTarget(x, y, e.pointerType === 'touch' ? 24 : 16));
     };
     renderer.domElement.addEventListener('pointerdown', down);
     renderer.domElement.addEventListener('pointermove', move);
     renderer.domElement.addEventListener('pointerup', up);
     renderer.domElement.addEventListener('pointercancel', cancel);
+    renderer.domElement.addEventListener('pointerleave', clearHover);
+    const requestLabels = () => {
+      labelsDirty = true;
+      requestFrame();
+    };
     let lastExtent = -1;
     function animate(time: number) {
       frame = 0;
@@ -498,6 +590,14 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       const dt = frameClock.tick(time);
       const {state: s, visibility} = latest.current;
       const {hasContext, focusIds, highlighted, includes} = visibility;
+      if (s.labelConcepts !== labelConcepts) {
+        labels?.dispose();
+        labelConcepts = s.labelConcepts;
+        labels = labelConcepts
+          ? createElbowLabels(el, parts, labelConcepts, chooseMesh, requestLabels)
+          : undefined;
+        invalidateProjection();
+      }
       const isolated = focusIds !== null;
       const changed =
         lastState?.highlight !== s.highlight ||
@@ -516,6 +616,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         const nextLayoutKey =
           visibleParts.map((p) => p.id).join(',') + ':' + camera.aspect.toFixed(3);
         if (nextLayoutKey !== layoutKey) {
+          invalidateProjection();
           const layout = createExplosionLayout(visibleParts, camera.aspect);
           packingWidth = layout.width;
           packingHeight = layout.height;
@@ -576,12 +677,13 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         selectionAccent.value.set(HIGHLIGHTS[s.highlight ?? 'cyan']);
         selectionDisplayAccent.value.copy(selectionAccent.value).convertLinearToSRGB();
         selectionActive.value = highlightedCount ? 1 : 0;
+        hasSolid = visibleParts.some((p) => p.system !== 'integumentary');
+        if (moving) invalidateProjection();
         el.dataset.highlightedParts = String(highlightedCount);
         el.dataset.visibleParts = String(visibleCount);
         partTexture.needsUpdate = true;
         selectionTexture.needsUpdate = true;
         markerGeometry.attributes.position.needsUpdate = true;
-        lastState = s;
         lastExtent = amount;
         dirty = true;
       }
@@ -607,6 +709,8 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
           el.clientHeight
         : '';
       if (isolateKey !== lastIsolate || (isolated && moving)) {
+        // View offsets can change without moving the orbit camera.
+        invalidateProjection();
         if (focusIds) {
           const box = new T.Box3();
           parts.forEach((p, i) => {
@@ -744,9 +848,6 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         gpu.submitted();
         targets = [];
         if (amount > 0.45) {
-          const hasSolid = parts.some(
-            (p, i) => p.system !== 'integumentary' && data[i * 4 + 3] > 0.5,
-          );
           parts.forEach((p, i) => {
             if (data[i * 4 + 3] < 0.5 || (hasSolid && p.system === 'integumentary')) return;
             let left = Infinity,
@@ -787,12 +888,20 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         dirty = false;
       }
 
+      if (labels && labelsDirty) labels.update(highlighted, labelAnchor);
+      labelsDirty = false;
+      updateHover();
+      lastState = s;
       inFrame = false;
       if (Math.abs(amount - s.explode) > 0.0001 || controls.autoRotate || cameraMoving)
         frame = requestAnimationFrame(animate);
       else frameClock.reset();
     }
-    invalidate.current = requestRender;
+    resetHover.current = clearHover;
+    invalidate.current = () => {
+      labelsDirty = true;
+      requestRender();
+    };
     requestRender();
     // Failure and unmount share one release path. A failed load must not leave
     // partial batches alive or let another worker resurrect this renderer.
@@ -801,18 +910,21 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       disposed = true;
       ready = false;
       invalidate.current = () => {};
+      resetHover.current = () => {};
       abort.abort();
       suspend();
       gpu.dispose();
       observer.disconnect();
       intersection.disconnect();
       document.removeEventListener('visibilitychange', visibilityChanged);
-      controls.removeEventListener('change', requestRender);
+      controls.removeEventListener('change', cameraChanged);
+      controls.removeEventListener('start', clearHover);
       controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', down);
       renderer.domElement.removeEventListener('pointermove', move);
       renderer.domElement.removeEventListener('pointerup', up);
       renderer.domElement.removeEventListener('pointercancel', cancel);
+      renderer.domElement.removeEventListener('pointerleave', clearHover);
       renderer.domElement.removeEventListener('webglcontextlost', contextLost);
       const owned = new Set(geometries);
       scene.traverse((o) => {
@@ -852,6 +964,8 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       selectedData = new Uint8Array(0);
       markerPositions = new Float32Array(0);
       lastState = null;
+      clearHover();
+      labels?.dispose();
       hover.remove();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -887,6 +1001,9 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       });
     return () => release('disposed');
   }, [geometry]);
+  useEffect(() => {
+    resetHover.current();
+  }, [state.scope, state.context, state.selected, state.isolate, state.reset]);
   useEffect(() => {
     invalidate.current();
   }, [state]);

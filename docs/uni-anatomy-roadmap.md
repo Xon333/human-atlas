@@ -1,6 +1,6 @@
 # UNI anatomy roadmap from muscle attachments to motion
 
-Find the brachialis and predict which bone moves when the upper arm stays still. Check the prediction against three poses of elbow flexion. Human Atlas already supplies the regional view and source links. Function and Motion are proposed study steps. The owner will share a second 3D atlas and scope notes before deciding what belongs here and what belongs in the broader open-source UNI anatomy project. [Issue #8](https://github.com/Xon333/human-atlas/issues/8)
+Find the brachialis and predict which bone moves when the upper arm stays still. Check the prediction against three poses of elbow flexion. Human Atlas already supplies the regional view and source links. Function and Motion are proposed study steps. The owner named BodyVista, the anatomy illustration toolkit and Solid 2 as comparison sources. [Issue #8](https://github.com/Xon333/human-atlas/issues/8)
 
 ## What AnatoBase shows
 
@@ -21,13 +21,17 @@ Append this fragment to the atlas URL. It selects the right brachialis mesh with
 #region=elbow&structure=FMA37667&mesh=FJ1486&side=right&layer=muscles&view=right-side
 ```
 
+Open **Structures** to see the regional list. The elbow can label the brachialis, humerus and ulna on either visible side. Each label names a whole catalogue mesh. Orbit to reveal a covered surface. The selected label has first choice of space. The viewer hides a label when its mesh is covered or its name would overlap a control or another label.
+
+Click a mesh, activate its label, or choose its list row. Keyboard users can focus a visible label or row and press Enter or Space. All three paths highlight the same mesh in its assembly. Hover shows a temporary name. **Isolate** shows the target alone.
+
 The private UNI snapshot checked for this proposal contains the same bilateral term in an authored selection. Both of its source bindings identify an exact note heading and a physical PDF page. Build the private return link with that selection's ID and the taught concept `FMA37667`. The ID `elbow` belongs to the public region. [Scene links](course-runtime.md#stable-scene-links) · [Source returns](course-runtime.md#exact-source-return)
 
 ## Proposed pilot
 
-### 1. Compare the second atlas
+### 1. Review the inspector before adding teaching content
 
-Try the same elbow task there. Record how it shows attachments, labels camera views, returns to the muscle and works on a phone. Check its reuse terms against the owner's intended use. The owner can then decide whether Human Atlas should host the pilot.
+The elbow inspector adapts Dental Scope’s label placement and the anatomy toolkit’s shared selection pattern to the existing React and Three.js viewer. Function and Motion still need reviewed teaching material. [Dental Scope labels in BodyVista](https://github.com/FreedomIntelligence/BodyVista/blob/166c94b5f80bf371cba0295467427ed8c14edddf/dental/vendor/src/engine/labels.ts) · [Anatomy interaction example](https://github.com/wheresryan22/anatomy/blob/1482e8469b0a9e0d8cc18ea2740a01423d29ae80/examples/raptor-engine/live.js)
 
 ### 2. Add Function to one existing UNI selection
 

@@ -9,6 +9,7 @@ import * as geometry from '../app/model-geometry.ts';
 import * as frame from '../app/scene-frame.ts';
 import * as download from '../app/model-download.ts';
 import * as layout from '../app/explosion-layout.ts';
+import * as labels from '../app/elbow-labels.ts';
 import * as pointer from '../app/pointer-tap.ts';
 import * as anatomy from '../app/anatomy.ts';
 import * as sceneState from '../app/scene-state.ts';
@@ -19,6 +20,8 @@ class Element extends EventTarget {
   dataset = {};
   style = {};
   children = [];
+  offsetWidth = 90;
+  offsetHeight = 24;
   clientWidth = 1280;
   clientHeight = 800;
   hidden = false;
@@ -156,6 +159,7 @@ function harness(t, fetcher) {
   document.hidden = false;
   document.createElement = () => new Element();
   document.querySelector = () => null;
+  document.querySelectorAll = () => [];
   const owners = [],
     controls = [],
     observers = [],
@@ -187,6 +191,7 @@ function harness(t, fetcher) {
     render(scene, camera) {
       this.scene = scene;
       this.camera = camera;
+      camera.updateMatrixWorld();
       this.renders++;
     }
     dispose() {
@@ -272,6 +277,7 @@ function harness(t, fetcher) {
       './model-download': download,
       './explosion-layout': layout,
       './pointer-tap': pointer,
+      './elbow-labels': labels,
       './anatomy': anatomy,
       './scene-state': sceneState,
       './camera-views': views,
@@ -288,6 +294,7 @@ function harness(t, fetcher) {
   };
   return {
     host,
+    document,
     owners,
     controls,
     observers,
@@ -611,4 +618,156 @@ test('highlight colour changes preserve the assembly, camera and renderer', asyn
   }
   assert.equal(h.owners.length, 1);
   assert.equal(h.requests.length, 2);
+});
+
+test('elbow hover coalesces pointer work without drawing, selecting, or reviving a retired owner', async (t) => {
+  const {atlas, buffer} = fixture(2);
+  const h = harness(t, async () => new Response(buffer));
+  const state = {
+    ...initial,
+    labelConcepts: new Map(atlas.parts.map((p) => [p.id, p.conceptId])),
+    scope: atlas.parts.map((p) => p.id),
+  };
+  h.mount(atlas, state);
+  await settle();
+  h.frame();
+  const canvas = hostCanvas(h);
+  const hover = h.host.children.find((e) => e.className === 'part-hover');
+  const buttons = h.host.children.filter((e) => e.className === 'anatomy-label');
+  const point = new Three.Vector3(0, 1, 0).project(h.owners[0].camera);
+  const send = (type, options = {}) =>
+    canvas.dispatchEvent(
+      Object.assign(new Event(type), {
+        clientX: ((1 + point.x) * canvas.clientWidth) / 2,
+        clientY: ((1 - point.y) * canvas.clientHeight) / 2,
+        pointerId: 1,
+        pointerType: 'mouse',
+        buttons: 0,
+        ...options,
+      }),
+    );
+  // Both triangles coincide. Only the frontmost pick owner can show a label.
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [0, -1],
+  );
+  const draws = h.owners[0].renders;
+  send('pointermove', {clientX: 0});
+  send('pointermove');
+  assert.equal(hover.hidden, true);
+  assert.equal(h.frames.size, 1);
+  h.frame();
+  assert.equal(hover.hidden, false);
+  assert.equal(hover.textContent, 'Part 0');
+  send('pointermove');
+  assert.equal(h.frames.size, 0);
+  assert.equal(h.owners[0].renders, draws);
+  assert.deepEqual(h.selections, []);
+
+  h.controls[0].target.x += 8;
+  h.controls[0].dispatchEvent({type: 'change'});
+  h.frame();
+  assert.equal(hover.hidden, true);
+  h.controls[0].target.x -= 8;
+  h.controls[0].dispatchEvent({type: 'change'});
+  h.frame();
+  assert.equal(hover.hidden, false);
+  assert.equal(h.frames.size, 0);
+  send('pointerleave');
+  assert.equal(hover.hidden, true);
+  send('pointermove');
+  h.controls[0].dispatchEvent({type: 'start'});
+  h.frame();
+  assert.equal(hover.hidden, true);
+  send('pointerdown', {pointerType: 'touch'});
+  send('pointermove', {pointerType: 'touch', buttons: 1, clientX: 0});
+  send('pointerup', {pointerType: 'touch'});
+  assert.deepEqual(h.selections, []);
+  assert.equal(h.frames.size, 0);
+  send('pointermove');
+  h.frame();
+  h.document.hidden = true;
+  h.document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(h.frames.size, 0);
+  assert.equal(hover.hidden, true);
+  h.document.hidden = false;
+  h.document.dispatchEvent(new Event('visibilitychange'));
+  h.frame();
+
+  send('pointermove');
+  h.frame();
+  h.mount(atlas, {...state, isolate: true, selected: ['part-1']});
+  h.frame();
+  assert.equal(hover.hidden, true);
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [-1, 0],
+  );
+  buttons[0].onclick();
+  send('pointermove');
+  h.frame();
+  assert.equal(hover.textContent, 'Part 1');
+  send('pointerdown');
+  send('pointerup');
+  buttons[1].onclick();
+  assert.deepEqual(h.selections, ['part-1', 'part-1']);
+  assert.equal(h.owners.length, 1);
+  send('pointermove');
+  h.unmount();
+  h.frame();
+  assert.equal(h.frames.size, 0);
+  assert.equal(hover.hidden, true);
+  assert.ok(buttons.every((b) => !h.host.children.includes(b)));
+});
+
+test('selected elbow label gets the available space and keeps its button and cached size', (t) => {
+  const h = harness(t, async () => new Response());
+  const parts = fixture(2).atlas.parts;
+  const layer = labels.createElbowLabels(
+    h.host,
+    parts,
+    new Map(parts.map((p) => [p.id, p.conceptId])),
+    () => {},
+    () => {},
+  );
+  const buttons = h.host.children;
+  let reads = 0;
+  for (const b of buttons)
+    Object.defineProperty(b, 'offsetWidth', {
+      get() {
+        reads++;
+        return 90;
+      },
+    });
+  h.document.querySelectorAll = () => [
+    {
+      getBoundingClientRect: () => ({
+        left: 100,
+        top: 0,
+        right: 220,
+        bottom: 200,
+        width: 120,
+        height: 200,
+      }),
+    },
+  ];
+  const anchor = () => ({x: 90, y: 80});
+  layer.update(new Set(), anchor);
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [-1, -1],
+  );
+  h.document.querySelectorAll = () => [];
+  layer.update(new Set(['part-1']), anchor);
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [-1, 0],
+  );
+  layer.update(new Set(['part-0']), anchor);
+  assert.deepEqual(
+    buttons.map((b) => b.tabIndex),
+    [0, -1],
+  );
+  assert.equal(reads, 2);
+  layer.dispose();
 });
