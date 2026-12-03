@@ -17,7 +17,13 @@ const CLIENT_SOURCE = new Set([
   '.html',
 ]);
 // These are the application's existing, redistributable assets. Review provenance before expanding.
-const REVIEWED_PUBLIC_FILES = new Set(['ATTRIBUTION.md', 'favicon.svg', 'models/atlas.json']);
+// The still plate is a shaded rendering of the public BodyParts3D thoracic skeleton.
+const REVIEWED_PUBLIC_FILES = new Set([
+  'ATTRIBUTION.md',
+  'favicon.svg',
+  'models/atlas.json',
+  'thorax-plate.webp',
+]);
 const REVIEWED_CLIENT_ASSETS = new Set();
 const PRIVATE_SEGMENTS = new Set(['.private-course', '.spaceo', 'Notes', 'Attachments']);
 const PRIVATE_FILENAMES = new Set([

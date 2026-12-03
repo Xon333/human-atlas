@@ -1,10 +1,14 @@
 import type {Part, SystemId} from './anatomy';
 import type {View} from './camera-views';
 
-export const HIGHLIGHTS = {cyan: '#00e5ff', magenta: '#ff3df2', lime: '#c6ff00'} as const;
+export const HIGHLIGHTS = {cyan: '#24878b', magenta: '#bd4c61', lime: '#c18432'} as const;
+export const HIGHLIGHT_LABELS = {
+  cyan: {en: 'Teal', sl: 'Modrozelena'},
+  magenta: {en: 'Carmine', sl: 'Karminska'},
+  lime: {en: 'Amber', sl: 'Jantarna'},
+} as const;
 export interface SceneState {
   highlight?: keyof typeof HIGHLIGHTS;
-  inspectorOpen?: boolean;
   labelConcepts?: ReadonlyMap<string, string>;
   scope?: string[];
   context?: string[];

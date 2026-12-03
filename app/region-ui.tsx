@@ -1,19 +1,23 @@
-import {useEffect, useRef} from 'react';
-import {ArrowRight, BookOpen, ChevronRight, Focus, X} from 'lucide-react';
+import {useState, type ComponentProps, type ReactNode} from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  ScanLine,
+  Search,
+} from 'lucide-react';
+import {AtlasBrand, CreditsButton, ThemeToggle} from './studio-identity';
+import './chooser.css';
 import {Button} from '@/components/ui/button';
-import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
 import type {AtlasRegion, Part} from './anatomy';
 import type {CourseOverlay} from './course';
 import type {CourseStatus} from './course-client';
 import {serializeAtlasLink, type AtlasLink} from './course-navigation';
-import {RegionControls} from './region-controls';
-import {CopySceneLink} from './copy-scene-link';
-import {
-  hasSourceSideConflict,
-  type StudyFilters,
-  type StudyLayer,
-  type StudySide,
-} from './study-region';
+import {matchesSearch} from './search';
+import {SYSTEMS} from './anatomy';
 
 const MAIN_REGIONS = ['head', 'neck', 'thorax', 'abdomen', 'pelvis', 'back'];
 const UPPER_REGIONS = ['shoulder', 'arm', 'forearm', 'hand'];
@@ -23,27 +27,53 @@ const LOWER_DETAILS = ['hip', 'knee', 'ankle', 'lower-limb'];
 const regionLink = (regionId: string): AtlasLink => ({mode: 'region', regionId, side: 'both'});
 const inOrder = (regions: AtlasRegion[], ids: string[]) =>
   ids.flatMap((id) => regions.filter((region) => region.id === id));
+const RIB_STUDY = {
+  ...regionLink('thorax'),
+  structureId: 'FMA8012',
+  meshId: 'FJ3229',
+  layer: 'bones',
+  view: 'front',
+} satisfies AtlasLink;
+
+type Navigate = (link: AtlasLink) => void;
+
+function ChooserLink({
+  link,
+  onNavigate,
+  ...props
+}: Omit<ComponentProps<'a'>, 'href' | 'onClick'> & {link: AtlasLink; onNavigate: Navigate}) {
+  return (
+    <a
+      {...props}
+      href={serializeAtlasLink(link)}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)
+          return;
+        event.preventDefault();
+        onNavigate(link);
+      }}
+    />
+  );
+}
+
 function RegionLinks({
   regions,
+  label,
+  main,
   onNavigate,
 }: {
   regions: AtlasRegion[];
-  onNavigate: (link: AtlasLink) => void;
+  label: string;
+  main?: boolean;
+  onNavigate: Navigate;
 }) {
   return (
-    <nav>
+    <nav className={main ? 'index-links region-grid' : 'index-links'} aria-label={label}>
       {regions.map((region) => (
-        <a
-          key={region.id}
-          href={serializeAtlasLink(regionLink(region.id))}
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate(regionLink(region.id));
-          }}
-        >
+        <ChooserLink key={region.id} link={regionLink(region.id)} onNavigate={onNavigate}>
           {region.label}
-          <ChevronRight size={14} />
-        </a>
+          <ChevronRight size={15} aria-hidden="true" />
+        </ChooserLink>
       ))}
     </nav>
   );
@@ -57,6 +87,8 @@ export function RegionChooser({
   pending,
   courseStatus,
   onNavigate,
+  studySet,
+  routeNotice,
 }: {
   regions: AtlasRegion[];
   course: CourseOverlay | null;
@@ -64,141 +96,161 @@ export function RegionChooser({
   error: string;
   pending: boolean;
   courseStatus: CourseStatus;
-  onNavigate: (link: AtlasLink) => void;
+  onNavigate: Navigate;
+  studySet?: ReactNode;
+  routeNotice?: ReactNode;
 }) {
+  const hasThoraxPlate = regions.some(
+    (region) => region.id === 'thorax' && region.elements.includes(RIB_STUDY.meshId),
+  );
+  const surface = regions.find((region) => region.id === 'body-surface');
   return (
     <main className="region-home" data-mode="chooser">
-      <header className="home-header">
-        <span className="brand">
-          Human Atlas <small>3D</small>
-        </span>
-        <span>BodyParts3D</span>
+      <header className="chooser-header">
+        <AtlasBrand />
+        <div className="chooser-header-actions">
+          {studySet}
+          <ThemeToggle />
+        </div>
       </header>
-      <div className="home-content">
-        <div className="home-intro">
+      <div className="chooser-body">
+        <div className="chooser-heading">
           <h1>Choose a region</h1>
+          <p>Open a region to study its structures together in 3D.</p>
         </div>
         {error && (
-          <div className="route-notice" role="alert">
+          <div className="chooser-notice" role="alert">
             <strong>This view could not be opened.</strong>
             <span>{error}</span>
           </div>
         )}
         {pending && (
-          <p className="catalogue-status" role="status">
+          <p className="chooser-status" role="status">
             Resolving this view…
           </p>
         )}
+        {routeNotice}
         {loading ? (
-          <p className="catalogue-status" role="status">
+          <p className="chooser-status" role="status">
             Loading anatomy catalogue…
           </p>
         ) : (
-          <>
-            <nav className="region-grid" aria-label="Head and trunk">
-              {inOrder(regions, MAIN_REGIONS).map((region, index) => (
-                <a
-                  key={region.id}
-                  href={serializeAtlasLink(regionLink(region.id))}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigate(regionLink(region.id));
-                  }}
-                >
-                  <span className="region-number">{String(index + 1).padStart(2, '0')}</span>
-                  <strong>{region.label}</strong>
-                  <ArrowRight size={20} />
-                </a>
-              ))}
-            </nav>
-            <div className="limb-groups">
-              {[
-                {label: 'Upper limb', base: UPPER_REGIONS, extra: UPPER_DETAILS},
-                {label: 'Lower limb', base: LOWER_REGIONS, extra: LOWER_DETAILS},
-              ].map((group) => (
-                <section key={group.label}>
-                  <h2>{group.label}</h2>
-                  <RegionLinks regions={inOrder(regions, group.base)} onNavigate={onNavigate} />
-                  <details>
-                    <summary>Joints & whole limb</summary>
-                    <RegionLinks regions={inOrder(regions, group.extra)} onNavigate={onNavigate} />
-                  </details>
-                </section>
-              ))}
+          <div className="anatomy-index">
+            {hasThoraxPlate && (
+              <ChooserLink className="thorax-plate" link={RIB_STUDY} onNavigate={onNavigate}>
+                <span className="plate-image">
+                  <img src="/thorax-plate.webp" width="780" height="742" alt="" />
+                </span>
+                <span className="plate-caption">
+                  <span className="plate-description">
+                    <i aria-hidden="true" />
+                    Left second rib
+                  </span>
+                  <span className="plate-action">
+                    Study the thorax <ArrowRight size={21} aria-hidden="true" />
+                  </span>
+                </span>
+              </ChooserLink>
+            )}
+            <div className="chooser-regions">
+              <section className="trunk-index">
+                <h2>Head and trunk</h2>
+                <RegionLinks
+                  main
+                  label="Head and trunk"
+                  regions={inOrder(regions, MAIN_REGIONS)}
+                  onNavigate={onNavigate}
+                />
+              </section>
+              <div className="limb-index">
+                {[
+                  {label: 'Upper limb', base: UPPER_REGIONS, extra: UPPER_DETAILS},
+                  {label: 'Lower limb', base: LOWER_REGIONS, extra: LOWER_DETAILS},
+                ].map((group) => (
+                  <section key={group.label}>
+                    <h2>{group.label}</h2>
+                    <RegionLinks
+                      label={group.label}
+                      regions={inOrder(regions, group.base)}
+                      onNavigate={onNavigate}
+                    />
+                    <details>
+                      <summary>
+                        Joints &amp; whole limb <ChevronDown size={16} aria-hidden="true" />
+                      </summary>
+                      <RegionLinks
+                        label={`${group.label} joints and whole limb`}
+                        regions={inOrder(regions, group.extra)}
+                        onNavigate={onNavigate}
+                      />
+                    </details>
+                  </section>
+                ))}
+              </div>
             </div>
-            <div className="surface-entry">
-              <RegionLinks
-                regions={regions.filter(
-                  (region) =>
-                    ![
-                      ...MAIN_REGIONS,
-                      ...UPPER_REGIONS,
-                      ...LOWER_REGIONS,
-                      ...UPPER_DETAILS,
-                      ...LOWER_DETAILS,
-                    ].includes(region.id),
-                )}
-                onNavigate={onNavigate}
-              />
-            </div>
-          </>
+          </div>
         )}
         {course && (
-          <section className="home-course" lang="sl">
-            <div>
-              <BookOpen size={16} />
-              <h2>UNI · Fizioterapija</h2>
-              <span>{course.selections.length} izborov</span>
-            </div>
-            <nav aria-label="Študijski izbori">
+          <section className="chooser-course" lang="sl">
+            <h2>
+              <BookOpen size={19} aria-hidden="true" /> UNI · Fizioterapija
+            </h2>
+            <nav className="index-links" aria-label="Študijski izbori">
               {course.selections.map((selection) => (
-                <a
+                <ChooserLink
                   key={selection.id}
-                  href={serializeAtlasLink({
-                    mode: 'course',
-                    courseId: course.courseId,
-                    selectionId: selection.id,
-                  })}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    onNavigate({
-                      mode: 'course',
-                      courseId: course.courseId,
-                      selectionId: selection.id,
-                    });
-                  }}
+                  link={{mode: 'course', courseId: course.courseId, selectionId: selection.id}}
+                  onNavigate={onNavigate}
                 >
                   {selection.region?.label ?? selection.label}
-                  <ChevronRight size={14} />
-                </a>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </ChooserLink>
               ))}
             </nav>
           </section>
         )}
         {courseStatus === 'error' && (
-          <p className="catalogue-status" role="status">
+          <p className="chooser-status" lang="sl" role="status">
             UNI gradiva ni bilo mogoče preveriti.{' '}
             <button onClick={() => location.reload()}>Ponovno naloži</button>
           </p>
         )}
-        <div className="explorer-entry">
-          <div>
-            <strong>Full Body Explorer</strong>
-            <span>All regions and systems.</span>
-          </div>
-          <a
-            href="#explorer=1"
-            onClick={(event) => {
-              event.preventDefault();
-              onNavigate({mode: 'explorer'});
-            }}
-          >
-            Open explorer <ArrowRight size={16} />
-          </a>
-        </div>
+        {!loading && (
+          <section className="reference-views" aria-label="Whole-body views">
+            {surface && (
+              <div className="reference-view">
+                <ScanLine size={21} aria-hidden="true" />
+                <div>
+                  <ChooserLink link={regionLink(surface.id)} onNavigate={onNavigate}>
+                    {surface.label}
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </ChooserLink>
+                  <p>Skin and external features.</p>
+                </div>
+              </div>
+            )}
+            <div className="reference-view">
+              <Layers size={21} aria-hidden="true" />
+              <div>
+                <ChooserLink
+                  link={{mode: 'explorer'}}
+                  onNavigate={onNavigate}
+                  aria-describedby="explorer-scope"
+                >
+                  Full Body Explorer
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </ChooserLink>
+                <p id="explorer-scope">Loads all regions and systems.</p>
+              </div>
+            </div>
+          </section>
+        )}
       </div>
-      <footer className="home-footer">
-        Adult male reference · BodyParts3D / DBCLS · CC BY 4.0
+      <footer className="chooser-footer">
+        <span>
+          BodyParts3D / DBCLS <span className="footer-separator">·</span> CC BY 4.0
+        </span>
+        <CreditsButton />
       </footer>
     </main>
   );
@@ -207,14 +259,10 @@ export function RegionChooser({
 export function RegionPanel({
   regions,
   activeId,
-  mobileOpen,
-  onClose,
   onNavigate,
 }: {
   regions: AtlasRegion[];
   activeId?: string;
-  mobileOpen: boolean;
-  onClose: () => void;
   onNavigate: (link: AtlasLink) => void;
 }) {
   const rows = (ids: string[]) => (
@@ -233,21 +281,8 @@ export function RegionPanel({
     </nav>
   );
   return (
-    <section
-      className={`region-panel glass ${mobileOpen ? 'mobile-open' : ''}`}
-      aria-label="Regions"
-    >
-      <div className="panel-heading">
-        <span>Regions</span>
-        <Button
-          className="icon-button"
-          variant="ghost"
-          onClick={onClose}
-          aria-label="Close regions"
-        >
-          <X size={18} />
-        </Button>
-      </div>
+    <section className="region-panel" aria-label="Regions">
+      <h2 className="pane-title">Browse regions</h2>
       {rows(MAIN_REGIONS)}
       {[
         {label: 'Upper limb', ids: [...UPPER_REGIONS, ...UPPER_DETAILS]},
@@ -277,104 +312,64 @@ export function RegionPanel({
 }
 
 export function RegionInspector({
-  region,
   parts,
   scope,
   selectedIds,
-  selectedName,
-  side,
-  layer,
-  isolate,
-  open,
-  onOpenChange,
-  onView,
   onPart,
-  onIsolate,
-  onClear,
 }: {
-  region: AtlasRegion;
   parts: Map<string, Part>;
   scope: string[];
   selectedIds: string[];
-  selectedName?: string;
-  side?: StudySide;
-  layer?: StudyLayer;
-  isolate: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onView: (patch: StudyFilters) => void;
   onPart: (id: string) => void;
-  onIsolate: () => void;
-  onClear: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null),
-    list = useRef<HTMLOListElement>(null);
-  const selected = new Set(selectedIds),
-    rows = scope
-      .map((id) => parts.get(id))
-      .filter((part): part is Part => !!part)
-      .sort((a, b) => a.name.localeCompare(b.name, 'en', {numeric: true}));
-  useEffect(() => {
-    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({block: 'nearest'});
-  }, [selectedIds, open]);
+  const [query, setQuery] = useState('');
+  const selected = new Set(selectedIds);
+  const rows = scope
+    .map((id) => parts.get(id))
+    .filter(
+      (part): part is Part => !!part && matchesSearch(query, [part.name, part.id, part.conceptId]),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, 'en', {numeric: true}));
   return (
-    <Sheet open={open} modal={false} disablePointerDismissal onOpenChange={onOpenChange}>
-      <SheetContent initialFocus={heading} className="detail-sheet region-detail glass">
-        <div className="detail-header">
-          <span className="eyebrow">STRUCTURES</span>
-          <SheetTitle ref={heading} tabIndex={-1} className="structure-title">
-            {region.label}
-          </SheetTitle>
-        </div>
-        <RegionControls side={side} layer={layer} onChange={onView} />
-        <SheetDescription className="sr-only">
-          Select a structure to highlight it in the regional assembly.
-        </SheetDescription>
-        <div className="region-selection" role="status">
-          <strong>{selectedName ?? `${rows.length} structures`}</strong>
-          <span>
-            {isolate ? 'Isolated' : selectedName ? 'Highlighted in assembly' : 'Regional assembly'}
-          </span>
-          {hasSourceSideConflict(selectedIds) && (
-            <small>Source side label conflicts with mesh position; both sides are shown.</small>
-          )}
-        </div>
-        <div className="detail-scroll">
-          <ol className="course-terms" ref={list} aria-label="Structures in region">
-            {rows.map((part, index) => (
-              <li key={part.id}>
-                <Button
-                  variant="ghost"
-                  data-mesh={part.id}
-                  aria-pressed={selected.has(part.id)}
-                  onClick={() => onPart(part.id)}
-                >
-                  <span className="course-index">{index + 1}</span>
-                  <span className="course-term-name">
-                    <strong>{part.name}</strong>
-                  </span>
-                </Button>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="detail-actions">
-          <div className="region-actions">
-            {selectedIds.length > 0 && (
-              <>
-                <Button variant="outline" aria-pressed={isolate} onClick={onIsolate}>
-                  <Focus size={16} />
-                  {isolate ? 'Show assembly' : 'Isolate'}
-                </Button>
-                <Button variant="ghost" onClick={onClear} aria-label="Clear highlight">
-                  <X size={16} />
-                </Button>
-              </>
-            )}
-          </div>
-          <CopySceneLink />
-        </div>
-      </SheetContent>
-    </Sheet>
+    <section className="region-detail" aria-label="Regional structure list">
+      <div className="pane-heading">
+        <h2 className="pane-title">Structures</h2>
+        <span>{scope.length}</span>
+      </div>
+      <label className="pane-filter">
+        <Search size={16} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Filter structures in this view"
+          placeholder="Filter this view…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      {rows.length === 0 && (
+        <p className="empty-list" role="status">
+          No structures match this filter.
+        </p>
+      )}
+      <ol className="course-terms" aria-label="Structures in region">
+        {rows.map((part) => (
+          <li key={part.id}>
+            <button
+              type="button"
+              data-mesh={part.id}
+              aria-pressed={selected.has(part.id)}
+              onClick={() => onPart(part.id)}
+            >
+              <span
+                className="system-dot"
+                style={{background: SYSTEMS.find((system) => system.id === part.system)?.color}}
+              />
+              <span className="course-term-name">{part.name}</span>
+              <ChevronRight size={14} />
+            </button>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
