@@ -145,6 +145,19 @@ export default function Home() {
     (courseTerm
       ? course?.selections.find((selection) => selection.conceptIds.includes(courseTerm.id))
       : undefined);
+  const elbowPilot =
+    publicRegion?.id === 'elbow' ||
+    (courseMode && !activeLink.objectiveId && courseSelection?.conceptIds.includes('FMA37667'));
+  const labelConcepts = useMemo(() => {
+    if (!elbowPilot || !atlas) return undefined;
+    // The pilot names whole brachialis, humerus and ulna meshes on each available side.
+    const labels = new Map<string, string>();
+    for (const id of ['FMA37667', 'FMA13303', 'FMA23466']) {
+      const concept = atlas.concepts.find((item) => item.id === id);
+      for (const mesh of concept?.elements ?? []) labels.set(mesh, id);
+    }
+    return labels;
+  }, [elbowPilot, atlas]);
   const objective = course?.unmappedObjectives.find((item) => item.id === activeLink.objectiveId);
   const results = useMemo(() => {
     if (!atlas) return [];
@@ -399,7 +412,8 @@ export default function Home() {
     const taught = courseMode
       ? course?.concepts.find((term) => term.elements.includes(id))
       : undefined;
-    const concept = taught ?? atlas.concepts.find((item) => item.id === part.conceptId);
+    const conceptId = labelConcepts?.get(id) ?? part.conceptId;
+    const concept = taught ?? atlas.concepts.find((item) => item.id === conceptId);
     if (concept) choose(concept, id);
   };
   const clearRoute = () => {
@@ -546,6 +560,7 @@ export default function Home() {
             atlas={atlas}
             state={{
               ...state,
+              labelConcepts,
               inspectorOpen: details && (regional || selectedParts.length > 0 || !!objective),
             }}
             onSelect={choosePart}

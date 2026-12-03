@@ -5,6 +5,7 @@ export const HIGHLIGHTS = {cyan: '#00e5ff', magenta: '#ff3df2', lime: '#c6ff00'}
 export interface SceneState {
   highlight?: keyof typeof HIGHLIGHTS;
   inspectorOpen?: boolean;
+  labelConcepts?: ReadonlyMap<string, string>;
   scope?: string[];
   context?: string[];
   explode: number;
