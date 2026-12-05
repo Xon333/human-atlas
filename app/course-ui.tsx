@@ -1,16 +1,9 @@
 import {useEffect, useRef, useState} from 'react';
-import {ArrowUpRight, BookOpen, ChevronRight, Focus, X} from 'lucide-react';
+import {ArrowUpRight, BookOpen, ChevronRight, Focus} from 'lucide-react';
 import {Button} from '@/components/ui/button';
 import {Badge} from '@/components/ui/badge';
-import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
 import type {Part, Concept} from './anatomy';
-import {
-  partSide,
-  hasSourceSideConflict,
-  type StudyFilters,
-  type StudySide,
-  type StudyLayer,
-} from './study-region';
+import {partSide, hasSourceSideConflict, type StudySide} from './study-region';
 import type {
   CourseOverlay,
   CourseLinks,
@@ -20,8 +13,6 @@ import type {
   Evidence,
   Laterality,
 } from './course';
-import {CopySceneLink} from './copy-scene-link';
-import {RegionControls} from './region-controls';
 import {matchesSearch} from './search';
 import {courseSourceUrl, noteSourceLinks, sourcePdfLabel} from './course-sources';
 
@@ -41,16 +32,12 @@ export function CoursePanel({
   course,
   selectionId,
   objectiveId,
-  mobileOpen,
-  onClose,
   onSelection,
   onObjective,
 }: {
   course: CourseOverlay;
   selectionId?: string;
   objectiveId?: string;
-  mobileOpen: boolean;
-  onClose: () => void;
   onSelection: (selection: CourseSelection) => void;
   onObjective: (objective: UnmappedObjective) => void;
 }) {
@@ -76,25 +63,8 @@ export function CoursePanel({
     ]),
   );
   return (
-    <section
-      className={`course-panel glass ${mobileOpen ? 'mobile-open' : ''}`}
-      aria-label="Predeli"
-      lang="sl"
-    >
-      <div className="panel-heading">
-        <span>
-          <BookOpen size={16} /> Predeli
-        </span>
-        <Badge variant="secondary">{course.selections.length}</Badge>
-        <Button
-          variant="ghost"
-          className="course-mobile-close icon-button"
-          onClick={onClose}
-          aria-label="Zapri izbore"
-        >
-          <X size={18} />
-        </Button>
-      </div>
+    <section className="course-panel" aria-label="Predeli" lang="sl">
+      <h2 className="pane-title">Študijski predeli</h2>
       <label className="course-search">
         Poišči predel ali strukturo
         <input
@@ -157,7 +127,7 @@ export function CoursePanel({
   );
 }
 
-function SourceLinks({
+export function SourceLinks({
   course,
   links,
   ids,
@@ -243,21 +213,15 @@ export function CourseInspector({
   objective,
   mesh,
   parts,
-  open,
   isolate,
   context,
-  onOpenChange,
   onTerm,
   onPart,
-  onSelection,
   onContext,
-  onIsolate,
   scopeElements,
   selectedIds,
   target,
   side,
-  layer,
-  onRegionView,
 }: {
   course: CourseOverlay;
   links: CourseLinks;
@@ -266,24 +230,17 @@ export function CourseInspector({
   objective?: UnmappedObjective;
   mesh?: Part;
   parts: Map<string, Part>;
-  open: boolean;
   isolate: boolean;
   context: boolean;
   scopeElements?: string[];
   selectedIds: string[];
   target?: Concept;
   side?: StudySide;
-  layer?: StudyLayer;
-  onRegionView: (patch: StudyFilters) => void;
-  onOpenChange: (open: boolean) => void;
   onTerm: (term: CourseConcept) => void;
   onPart: (id: string) => void;
-  onSelection: (selection: CourseSelection) => void;
   onContext: () => void;
-  onIsolate: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null),
-    list = useRef<HTMLOListElement>(null);
+  const list = useRef<HTMLOListElement>(null);
   const [query, setQuery] = useState('');
   useEffect(() => setQuery(''), [selection?.id, objective?.id]);
   const terms = new Map(course.concepts.map((item) => [item.id, item]));
@@ -332,7 +289,7 @@ export function CourseInspector({
   useEffect(() => {
     const current = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
     current?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-  }, [selectedIds, open]);
+  }, [selectedIds]);
   const pickedName = mesh && !term ? mesh.name : (term?.labels.sl ?? target?.name);
   const pickedSideConflict = hasSourceSideConflict(mesh ? [mesh.id] : (target?.elements ?? []));
   const pickedSide = pickedSideConflict
@@ -344,175 +301,137 @@ export function CourseInspector({
         : side;
   const regionSideConflict = hasSourceSideConflict(selection?.region?.elements ?? []);
   return (
-    <Sheet open={open} modal={false} disablePointerDismissal onOpenChange={onOpenChange}>
-      <SheetContent
-        initialFocus={heading}
-        className={`detail-sheet course-detail glass ${isolate || context ? 'is-isolated' : ''}`}
-        lang="sl"
-      >
-        <div className="detail-header">
-          <div className="eyebrow">{objective ? 'PREPOZNAVA V VIRU' : 'STRUKTURE V PREDELU'}</div>
-          <SheetTitle ref={heading} tabIndex={-1} className="structure-title">
-            {title}
-          </SheetTitle>
-          {!objective && selection?.region && (
-            <RegionControls side={side} layer={layer} onChange={onRegionView} sl />
-          )}
-        </div>
-        <div className="detail-scroll" key={objective?.id ?? selection?.id}>
-          <SheetDescription className="sr-only">
-            {objective
-              ? 'Cilj brez preverjene geometrije. Uporabi izvirni vir.'
-              : 'Izberi ime ali model: struktura se označi v nespremenjenem predelu.'}
-          </SheetDescription>
-          {objective ? (
-            <>
-              <p className="unmapped-notice">Ni označeno v 3D — prepoznaj na sliki.</p>
-              <div className="course-terminology">
-                <span>
-                  Latinsko<strong lang="la">{objective.labels.la}</strong>
-                </span>
-              </div>
-              {context && (
-                <p className="context-explanation" role="status">
-                  Okoliške strukture; cilj ni označen.
-                </p>
-              )}
-              <details className="mapping-reason">
-                <summary>Vir in omejitev</summary>
-                <p>{EVIDENCE[objective.evidence]}</p>
-                <p lang="en">{objective.reason}</p>
-              </details>
-              <SourceLinks course={course} links={links} ids={bindings} />
-            </>
-          ) : (
-            <>
-              <div
-                className={`region-selection${pickedSideConflict ? ' source-side-conflict' : ''}`}
-                role="status"
-                aria-live="polite"
-              >
-                {pickedName ? (
-                  <>
-                    <strong>{pickedName}</strong>
-                    {pickedSideConflict ? (
-                      <span className="picked-side">Neskladna oznaka strani v viru</span>
-                    ) : (
-                      pickedSide && <span className="picked-side">{SIDES[pickedSide]}</span>
-                    )}
-                    <small>{isolate ? 'Samo izbrano' : 'Označeno v predelu'}</small>
-                    {term?.labels.la && <small lang="la">{term.labels.la}</small>}
-                  </>
-                ) : (
-                  <span>{scope.size} struktur · sestavljen predel</span>
-                )}
-              </div>
-              <label className="course-search">
-                Poišči v vidnem predelu
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Ime, latinsko ime ali ID"
-                />
-              </label>
-              {query && (
-                <p className="course-search-status" role="status">
-                  {filteredRows.length} / {rows.length} struktur · filter ne spremeni 3D izbora
-                </p>
-              )}
-              <ol className="course-terms" ref={list} aria-label="Strukture v predelu">
-                {filteredRows.map((row) => (
-                  <li key={row.id}>
-                    <Button
-                      variant="ghost"
-                      aria-pressed={row.elements.some((id) => selected.has(id))}
-                      data-mesh={row.part?.id}
-                      data-course-term={row.term ? 'true' : 'false'}
-                      title={
-                        row.term
-                          ? `${row.english} · oznaka iz gradiva`
-                          : `${row.english} · izvorno ime v atlasu, brez potrjene oznake iz gradiva`
-                      }
-                      onClick={() => (row.term ? onTerm(row.term) : onPart(row.part!.id))}
-                    >
-                      <span className="course-index">{rows.indexOf(row) + 1}</span>
-                      <span className="course-term-name">
-                        <strong lang={row.term ? 'sl' : 'en'}>{row.label}</strong>
-                        {row.latin && <span lang="la">{row.latin}</span>}
-                      </span>
-                      {row.term && <span className="course-source-dot" aria-label="V gradivu" />}
-                    </Button>
-                  </li>
-                ))}
-              </ol>
-              <div className="region-legend">
-                <span className="course-source-dot" /> Iz gradiva · ostalo: izvorna imena
-              </div>
-              {selection?.orderDescription && (
-                <details className="course-order">
-                  <summary>Zaporedje in poudarek</summary>
-                  <p>{selection.orderDescription}</p>
-                  <p>{EVIDENCE[selection.evidence]}</p>
-                </details>
-              )}
-              {bindings.length > 0 && (
-                <details className="source-disclosure">
-                  <summary>{term ? 'Zapisek in viri' : 'Viri predela'}</summary>
-                  {selection?.region?.label && <p>{selection.label}</p>}
-                  {regionSideConflict && (
-                    <p className="context-note">
-                      Dva modela flexor pollicis brevis imata neskladno oznako strani; prikazana sta
-                      samo pri izbiri Obe.
-                    </p>
-                  )}
-                  <SourceLinks course={course} links={links} ids={bindings} />
-                </details>
-              )}
-              {target && (
-                <details className="mapping-reason">
-                  <summary>Podatki o strukturi</summary>
-                  <p lang="en">{target.name}</p>
-                  <p>
-                    {target.id}
-                    {mesh ? ` · ${mesh.id}` : ''}
-                  </p>
-                  {term ? (
-                    <p>{SIDES[term.laterality]} · izraz iz gradiva</p>
+    <section className="course-detail" lang="sl">
+      <h2 className="pane-title">{objective ? title : 'Strukture v predelu'}</h2>
+      <div className="detail-scroll" key={objective?.id ?? selection?.id}>
+        {objective ? (
+          <>
+            <p className="unmapped-notice">Ni označeno v 3D — prepoznaj na sliki.</p>
+            <div className="course-terminology">
+              <span>
+                Latinsko<strong lang="la">{objective.labels.la}</strong>
+              </span>
+            </div>
+            {context && (
+              <p className="context-explanation" role="status">
+                Okoliške strukture; cilj ni označen.
+              </p>
+            )}
+            <details className="mapping-reason">
+              <summary>Vir in omejitev</summary>
+              <p>{EVIDENCE[objective.evidence]}</p>
+              <p lang="en">{objective.reason}</p>
+            </details>
+            <SourceLinks course={course} links={links} ids={bindings} />
+          </>
+        ) : (
+          <>
+            <div
+              className={`region-selection${pickedSideConflict ? ' source-side-conflict' : ''}`}
+              role="status"
+              aria-live="polite"
+            >
+              {pickedName ? (
+                <>
+                  <strong>{pickedName}</strong>
+                  {pickedSideConflict ? (
+                    <span className="picked-side">Neskladna oznaka strani v viru</span>
                   ) : (
-                    <p>Izvorno ime v atlasu. Izpitna zahteva ni določena.</p>
+                    pickedSide && <span className="picked-side">{SIDES[pickedSide]}</span>
                   )}
-                </details>
-              )}
-            </>
-          )}
-        </div>
-        <div className="detail-actions">
-          {objective ? (
-            <Button variant="outline" className="primary-action context-action" onClick={onContext}>
-              <Focus size={17} />
-              {context ? 'Skrij okolico' : 'Pokaži okolico'}
-            </Button>
-          ) : target ? (
-            <div className="region-actions">
-              <Button variant="outline" onClick={onIsolate} aria-pressed={isolate}>
-                <Focus size={16} />
-                {isolate ? 'Nazaj v predel' : 'Samo izbrano'}
-              </Button>
-              {selection && (
-                <Button
-                  variant="ghost"
-                  onClick={() => onSelection(selection)}
-                  aria-label="Odstrani oznako"
-                >
-                  <X size={16} />
-                </Button>
+                  <small>{isolate ? 'Samo izbrano' : 'Označeno v predelu'}</small>
+                  {term?.labels.la && <small lang="la">{term.labels.la}</small>}
+                </>
+              ) : (
+                <span>{scope.size} struktur · sestavljen predel</span>
               )}
             </div>
-          ) : null}
-          <CopySceneLink sl />
-        </div>
-      </SheetContent>
-    </Sheet>
+            <label className="course-search">
+              Poišči v vidnem predelu
+              <input
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Ime, latinsko ime ali ID"
+              />
+            </label>
+            {query && (
+              <p className="course-search-status" role="status">
+                {filteredRows.length} / {rows.length} struktur · filter ne spremeni 3D izbora
+              </p>
+            )}
+            <ol className="course-terms" ref={list} aria-label="Strukture v predelu">
+              {filteredRows.map((row) => (
+                <li key={row.id}>
+                  <Button
+                    variant="ghost"
+                    aria-pressed={row.elements.some((id) => selected.has(id))}
+                    data-mesh={row.part?.id}
+                    data-course-term={row.term ? 'true' : 'false'}
+                    title={
+                      row.term
+                        ? `${row.english} · oznaka iz gradiva`
+                        : `${row.english} · izvorno ime v atlasu, brez potrjene oznake iz gradiva`
+                    }
+                    onClick={() => (row.term ? onTerm(row.term) : onPart(row.part!.id))}
+                  >
+                    <span className="course-index">{rows.indexOf(row) + 1}</span>
+                    <span className="course-term-name">
+                      <strong lang={row.term ? 'sl' : 'en'}>{row.label}</strong>
+                      {row.latin && <span lang="la">{row.latin}</span>}
+                    </span>
+                    {row.term && <span className="course-source-dot" aria-label="V gradivu" />}
+                  </Button>
+                </li>
+              ))}
+            </ol>
+            <div className="region-legend">
+              <span className="course-source-dot" /> Iz gradiva · ostalo: izvorna imena
+            </div>
+            {selection?.orderDescription && (
+              <details className="course-order">
+                <summary>Zaporedje in poudarek</summary>
+                <p>{selection.orderDescription}</p>
+                <p>{EVIDENCE[selection.evidence]}</p>
+              </details>
+            )}
+            {bindings.length > 0 && (
+              <details className="source-disclosure">
+                <summary>{term ? 'Zapisek in viri' : 'Viri predela'}</summary>
+                {selection?.region?.label && <p>{selection.label}</p>}
+                {regionSideConflict && (
+                  <p className="context-note">
+                    Dva modela flexor pollicis brevis imata neskladno oznako strani; prikazana sta
+                    samo pri izbiri Obe.
+                  </p>
+                )}
+                <SourceLinks course={course} links={links} ids={bindings} />
+              </details>
+            )}
+            {target && (
+              <details className="mapping-reason">
+                <summary>Podatki o strukturi</summary>
+                <p lang="en">{target.name}</p>
+                <p>
+                  {target.id}
+                  {mesh ? ` · ${mesh.id}` : ''}
+                </p>
+                {term ? (
+                  <p>{SIDES[term.laterality]} · izraz iz gradiva</p>
+                ) : (
+                  <p>Izvorno ime v atlasu. Izpitna zahteva ni določena.</p>
+                )}
+              </details>
+            )}
+          </>
+        )}
+      </div>
+      {objective && (
+        <Button variant="outline" className="context-action" onClick={onContext}>
+          <Focus size={17} />
+          {context ? 'Skrij okolico' : 'Pokaži okolico'}
+        </Button>
+      )}
+    </section>
   );
 }

@@ -1,42 +1,50 @@
 import {flushSync} from 'react-dom';
 import {registerAtlasTools} from './agent-tools';
-import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Activity,
-  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
   ChevronRight,
-  Focus,
-  Info,
+  ChevronUp,
   Layers3,
-  Pause,
-  RotateCcw,
-  RotateCw,
+  List,
+  Map as MapIcon,
   Search,
   X,
 } from 'lucide-react';
 import {Button} from '@/components/ui/button';
-import {Badge} from '@/components/ui/badge';
-import {Slider} from '@/components/ui/slider';
 import {Switch} from '@/components/ui/switch';
-import {Sheet, SheetContent, SheetTitle, SheetDescription} from '@/components/ui/sheet';
-import {
-  Combobox,
-  ComboboxInput,
-  ComboboxContent,
-  ComboboxList,
-  ComboboxItem,
-  ComboboxEmpty,
-} from '@/components/ui/combobox';
+import {AtlasBrand, CreditsButton, ThemeToggle} from './studio-identity';
+import {CameraControls} from './camera-controls';
+import {StructureStudyCard, StudySetButton} from './structure-study';
 import {atlasRegions} from './atlas-regions';
 import {RegionChooser, RegionPanel, RegionInspector} from './region-ui';
 import {RegionControls} from './region-controls';
-import {cameraViewOptions, defaultStudyView, type View} from './camera-views';
-import {SYSTEMS, EXPLANATIONS, explanation, type Concept, type SystemId} from './anatomy';
-import {DEFAULT_VISIBLE, HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
+import {defaultStudyView, type View} from './camera-views';
+import {SYSTEMS, type Concept, type SystemId} from './anatomy';
+import {
+  DEFAULT_HIGHLIGHT,
+  DEFAULT_VISIBLE,
+  HIGHLIGHTS,
+  HIGHLIGHT_STORAGE_KEY,
+  readHighlight,
+  sceneVisibility,
+  type SceneState,
+} from './scene-state';
 import {useCatalogue} from './catalogue-client';
 import {usePrivateCourse} from './course-client';
 import {matchesSearch, normalizeSearchText, searchRank} from './search';
-import {CourseInspector, CoursePanel} from './course-ui';
+import {CourseInspector, CoursePanel, SourceLinks} from './course-ui';
 import {CopySceneLink} from './copy-scene-link';
 import {
   resolveAtlasRoute,
@@ -50,6 +58,34 @@ import type {CourseConcept, CourseSelection, UnmappedObjective} from './course';
 import type {StudyFilters} from './study-region';
 // Defining lazy does not fetch the renderer; only a validated route renders it.
 const AnatomyScene = lazy(() => import('./scene'));
+const AnatomySearch = lazy(() => import('./anatomy-search'));
+type WorkspacePanel = 'browse' | 'regions' | 'search' | 'study';
+const workspaceText = {
+  en: {
+    regions: 'Regions',
+    structures: 'Structures',
+    search: 'Search',
+    searchHint: 'Search anatomy (/)',
+    card: 'Card',
+    studyCard: 'Study card',
+    expand: 'Expand tools',
+    collapse: 'Collapse tools',
+    tools: 'Study tools',
+    controls: 'Atlas controls',
+  },
+  sl: {
+    regions: 'Predeli',
+    structures: 'Strukture',
+    search: 'Poišči',
+    searchHint: 'Poišči (/)',
+    card: 'Kartica',
+    studyCard: 'Študijska kartica',
+    expand: 'Razširi orodja',
+    collapse: 'Skrči orodja',
+    tools: 'Študijska orodja',
+    controls: 'Orodja',
+  },
+};
 const initial: SceneState = {
   explode: 0,
   visible: DEFAULT_VISIBLE,
@@ -60,16 +96,22 @@ const initial: SceneState = {
   reset: 0,
 };
 export default function Home() {
-  const detailTitle = useRef<HTMLHeadingElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const focusStudy = useRef(false);
   const catalogueState = useCatalogue();
   const catalogue = catalogueState.status === 'ready' ? catalogueState.snapshot : null;
   const atlas = catalogue?.atlas ?? null;
-  const [state, setState] = useState(initial),
+  const [state, setState] = useState(() => {
+      try {
+        return {...initial, highlight: readHighlight(localStorage.getItem(HIGHLIGHT_STORAGE_KEY))};
+      } catch {
+        return initial;
+      }
+    }),
     [progress, setProgress] = useState(0),
     [error, setError] = useState(''),
-    [panel, setPanel] = useState<'layers' | 'search' | 'course' | 'regions' | null>(null),
-    [details, setDetails] = useState(false),
-    [about, setAbout] = useState(false),
+    [panel, setPanel] = useState<WorkspacePanel>('browse'),
+    [folded, setFolded] = useState(false),
     [query, setQuery] = useState(''),
     [chosen, setChosen] = useState<Concept | null>(null);
   const [activeLink, setActiveLink] = useState<AtlasLink>({mode: 'explorer'}),
@@ -88,24 +130,24 @@ export default function Home() {
     courseMode = sceneReady && activeLink.mode === 'course' && !!course;
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setPanel(null);
-        setDetails(false);
-      }
+      if (e.defaultPrevented || document.querySelector('[role="dialog"]')) return;
+      if (e.key === 'Escape') setPanel('browse');
       if (
         e.key === '/' &&
+        sceneReady &&
         !(e.target instanceof HTMLInputElement) &&
         !(e.target instanceof HTMLTextAreaElement) &&
         !(e.target instanceof HTMLElement && e.target.isContentEditable)
       ) {
         e.preventDefault();
         setPanel('search');
-        setDetails(false);
+        setFolded(false);
+        document.querySelector<HTMLInputElement>('.search-panel input')?.focus();
       }
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, []);
+  }, [sceneReady]);
   const regions = useMemo(() => (atlas ? atlasRegions(atlas) : []), [atlas]);
   const publicRegion =
     activeLink.mode === 'region'
@@ -122,15 +164,14 @@ export default function Home() {
   );
   const activeSystems = SYSTEMS.filter((s) => counts[s.id] > 0);
   const selectedParts = state.selected.map((id) => parts.get(id)).filter((p) => !!p),
-    selected = selectedParts[0],
-    system = SYSTEMS.find((s) => s.id === selected?.system);
+    hasTarget = !!(activeLink.structureId || activeLink.meshId) && selectedParts.length > 0;
   const visibleCount = useMemo(
     () => atlas?.parts.filter(sceneVisibility(state).includes).length ?? 0,
     [atlas, state],
   );
   const courseTerms = useMemo(
-    () => new Map(course?.concepts.map((term) => [term.id, term])),
-    [course],
+    () => new Map((courseMode ? course?.concepts : [])?.map((term) => [term.id, term])),
+    [course, courseMode],
   );
   const courseTerm =
     activeLink.mode === 'course'
@@ -221,9 +262,8 @@ export default function Home() {
     setRouteLoading(false);
     setLinkError(message);
     setChosen(null);
-    setDetails(false);
-    setPanel(null);
-    setState((s) => ({...initial, reset: s.reset + 1}));
+    setPanel('browse');
+    setState((s) => ({...initial, highlight: s.highlight, reset: s.reset + 1}));
   }, []);
   const applyResolvedLink = useCallback(
     (resolved: ResolvedAtlasLink, preserveCurrentView = false): AtlasLink => {
@@ -286,10 +326,8 @@ export default function Home() {
       }));
       currentLink.current = next;
       setActiveLink(next);
-      setDetails((open) =>
-        next.mode !== 'explorer' ? (sameRegion && open) || !!next.objectiveId : target,
-      );
-      setPanel(null);
+      setPanel(target ? 'study' : 'browse');
+      setFolded(false);
       setLinkError('');
       setSelectionError('');
       setExplorerTarget(null);
@@ -331,8 +369,7 @@ export default function Home() {
           setSceneReady(false);
           setRouteLoading(false);
           setLinkError('');
-          setDetails(false);
-          setPanel(null);
+          setPanel('browse');
           setChosen(null);
           appliedHash.current = location.hash;
           return;
@@ -361,10 +398,10 @@ export default function Home() {
     document.documentElement.lang = sceneReady && courseMode ? 'sl' : 'en';
     document.title =
       sceneReady && courseMode
-        ? `${objective?.shortLabel ?? objective?.labels.sl ?? courseTerm?.labels.sl ?? courseSelection?.region?.label ?? courseSelection?.label ?? 'UNI'} · Human Atlas`
+        ? `${objective?.shortLabel ?? objective?.labels.sl ?? courseTerm?.labels.sl ?? courseSelection?.region?.label ?? courseSelection?.label ?? 'UNI'} · Lamina`
         : sceneReady && publicRegion
-          ? `${publicRegion.label} · Human Atlas`
-          : 'Human Atlas';
+          ? `${publicRegion.label} · Lamina`
+          : 'Lamina';
   }, [sceneReady, courseMode, courseTerm, courseSelection, objective, publicRegion]);
   const selectCourse = (selection: CourseSelection) => {
     if (course)
@@ -382,12 +419,13 @@ export default function Home() {
   const choose = useCallback(
     (c: Concept, meshId?: string) => {
       if (!atlas) return;
+      focusStudy.current = !!pane.current?.contains(document.activeElement);
       const target = {structureId: c.id, meshId};
       try {
         const current = sceneReady ? currentLink.current : undefined;
         navigate(pickerTargetLink(atlas, target, current, course), false, true);
       } catch (e) {
-        setPanel(null);
+        setPanel('browse');
         setSelectionError(
           e instanceof Error ? e.message : 'This structure cannot be opened in a region.',
         );
@@ -402,7 +440,6 @@ export default function Home() {
     return registerAtlasTools(atlas, (c) =>
       flushSync(() => {
         choose(c);
-        setDetails(true);
       }),
     );
   }, [atlas, choose]);
@@ -421,7 +458,6 @@ export default function Home() {
     currentLink.current = next;
     setActiveLink(next);
     setChosen(null);
-    setDetails(false);
     setLinkError('');
     const hash = serializeAtlasLink(next);
     history.replaceState(null, '', `${location.pathname}${location.search}${hash}`);
@@ -469,13 +505,9 @@ export default function Home() {
       );
     } else {
       clearRoute();
-      setState((s) => ({...initial, reset: s.reset + 1}));
-      setPanel(null);
+      setState((s) => ({...initial, highlight: s.highlight, reset: s.reset + 1}));
+      setPanel('browse');
     }
-  };
-  const openPanel = (next: 'layers' | 'search' | 'course' | 'regions') => {
-    setDetails(false);
-    setPanel((p) => (p === next ? null : next));
   };
   const patchSceneLink = (patch: Partial<AtlasLink>) => {
     const next = {...currentLink.current, ...patch};
@@ -521,14 +553,85 @@ export default function Home() {
     setSceneReady(false);
     setRouteLoading(false);
     setLinkError('');
-    setDetails(false);
-    setPanel(null);
+    setSelectionError('');
+    setExplorerTarget(null);
+    setPanel('browse');
   };
-  const regionTitle =
-    courseSelection?.region?.label ?? courseSelection?.label ?? publicRegion?.label;
+  const regionTitle = courseMode
+    ? (objective?.shortLabel ??
+      courseSelection?.region?.label ??
+      courseSelection?.label ??
+      'Fizioterapija')
+    : (publicRegion?.label ?? 'Full Body Explorer');
+  const clearSelection = () => {
+    navigate(
+      {...activeLink, view: state.view, structureId: undefined, meshId: undefined, isolate: false},
+      false,
+      true,
+    );
+  };
+  const studySet = <StudySetButton atlas={atlas} onChoose={choose} sl={courseMode} />;
+  const notice = selectionError && (
+    <div className="selection-notice" role="alert">
+      <span>{selectionError}</span>
+      {explorerTarget && (
+        <Button variant="outline" onClick={() => navigate(explorerTarget)}>
+          Open in Explorer
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={() => setSelectionError('')}
+        aria-label="Dismiss selection notice"
+      >
+        <X size={15} />
+      </Button>
+    </div>
+  );
+  useEffect(() => {
+    pane.current?.scrollTo(0, 0);
+    if (panel === 'study' && focusStudy.current) {
+      focusStudy.current = false;
+      pane.current?.focus({preventScroll: true});
+    }
+  }, [
+    panel,
+    activeLink.structureId,
+    activeLink.meshId,
+    activeLink.regionId,
+    activeLink.selectionId,
+  ]);
+  const labels = workspaceText[courseMode ? 'sl' : 'en'];
+  const panelButton = (
+    id: WorkspacePanel,
+    label: string,
+    icon: ReactNode,
+    name = label,
+    title = name,
+  ) => (
+    <button
+      type="button"
+      aria-pressed={panel === id}
+      aria-label={name}
+      title={title}
+      onClick={() => {
+        if (panel !== id && pane.current) pane.current.scrollTop = 0;
+        setPanel(id);
+        setFolded(false);
+      }}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  const filterElements = publicRegion?.elements ?? courseSelection?.region?.elements;
+  const bindings = courseTerm?.noteBindingIds ?? courseSelection?.noteBindingIds ?? [];
   if (!sceneReady)
     return (
       <RegionChooser
+        studySet={studySet}
+        routeNotice={notice}
         regions={regions}
         course={course}
         loading={catalogueState.status === 'loading'}
@@ -541,10 +644,15 @@ export default function Home() {
         }}
       />
     );
+  const highlight = state.highlight ?? DEFAULT_HIGHLIGHT;
   return (
     <main
       className={`studio ${courseMode ? 'course-mode' : ''} ${regional ? 'regional-mode' : ''}`}
-      style={{'--highlight': HIGHLIGHTS[state.highlight ?? 'cyan']} as React.CSSProperties}
+      style={
+        {
+          '--highlight': `var(--highlight-${highlight}, ${HIGHLIGHTS[highlight]})`,
+        } as React.CSSProperties
+      }
       data-mode={courseMode ? 'course' : publicRegion ? 'region' : 'explorer'}
       data-region={publicRegion?.id ?? ''}
       data-selected-count={state.selected.length}
@@ -554,685 +662,328 @@ export default function Home() {
       data-isolate={String(state.isolate)}
       data-camera-reset={state.reset}
     >
-      {atlas && (
-        <Suspense fallback={null}>
-          <AnatomyScene
-            atlas={atlas}
-            state={{
-              ...state,
-              labelConcepts,
-              inspectorOpen: details && (regional || selectedParts.length > 0 || !!objective),
-            }}
-            onSelect={choosePart}
-            onProgress={(n) => {
-              setProgress(n);
-              if (n === 100) setError('');
-            }}
-            onError={setError}
-          />
-        </Suspense>
-      )}
-      <div className="vignette" />
       <header className="studio-header identity">
-        <Button variant="ghost" className="brand" onClick={home}>
-          Human Atlas <small>3D</small>
-        </Button>
-        <span className="header-divider" />
-        <h1 className="current-view">
-          {courseMode
-            ? 'UNI · ' + (regionTitle ?? 'Fizioterapija')
-            : (publicRegion?.label ?? 'Full Body Explorer')}
-        </h1>
-        <nav className="top-actions" aria-label="Atlas controls">
-          <Button
-            variant="ghost"
-            onClick={() => openPanel(regional ? (courseMode ? 'course' : 'regions') : 'layers')}
-            aria-expanded={panel === (regional ? (courseMode ? 'course' : 'regions') : 'layers')}
-          >
-            <Layers3 size={16} />
-            <span>{courseMode ? 'Predeli' : publicRegion ? 'Regions' : 'Systems'}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            className={panel === 'search' ? 'active' : ''}
-            onClick={() => openPanel('search')}
-            aria-label={courseMode ? 'Poišči strukturo' : 'Search anatomy'}
-          >
-            <Search size={17} />
-            <span>{courseMode ? 'Poišči' : 'Search'}</span>
-            <kbd>/</kbd>
-          </Button>
-          <Button
-            variant="ghost"
-            className="icon-button"
-            aria-label="Source and credits"
-            onClick={() => {
-              setDetails(false);
-              setPanel(null);
-              setAbout(true);
-            }}
-          >
-            <Info size={17} />
-          </Button>
-        </nav>
-      </header>
-      <div className="scene-state" role="status">
-        <span className="state-region">{regionTitle ?? 'Full Body Explorer'}</span>
-        <i className="state-region" />
-        <span>
-          {state.isolate
-            ? courseMode
-              ? 'Samo izbrano'
-              : 'Isolated'
-            : state.context?.length
-              ? courseMode
-                ? 'Okolica · cilj ni označen'
-                : 'Context'
-              : courseMode
-                ? objective
-                  ? 'Cilj ni preslikan v 3D'
-                  : 'Sestavljen predel'
-                : regional
-                  ? 'Assembly'
-                  : 'Full body'}
-        </span>
-        {regional && !objective && (
-          <>
-            <i />
-            {activeLink.side === 'right'
-              ? courseMode
-                ? 'Desno'
-                : 'Right'
-              : activeLink.side === 'left'
-                ? courseMode
-                  ? 'Levo'
-                  : 'Left'
-                : courseMode
-                  ? 'Obe strani'
-                  : 'Both sides'}
-            <i />
-            {activeLink.layer === 'all'
-              ? courseMode
-                ? 'Vse plasti'
-                : 'All layers'
-              : activeLink.layer === 'muscles'
-                ? courseMode
-                  ? 'Kosti in mišice'
-                  : 'Bones + muscles'
-                : courseMode
-                  ? 'Kosti'
-                  : 'Bones'}
-          </>
-        )}
-        {state.selected.length > 0 && (
-          <>
-            <i />
-            <strong>{courseTerm?.labels.sl ?? chosen?.name}</strong>
-          </>
-        )}
-      </div>
-      {selectionError && (
-        <div className="selection-notice" role="alert">
-          <span>{selectionError}</span>
-          {explorerTarget && (
-            <Button variant="outline" onClick={() => navigate(explorerTarget)}>
-              Open in Explorer
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            onClick={() => setSelectionError('')}
-            aria-label="Dismiss selection notice"
-          >
-            <X size={14} />
-          </Button>
-        </div>
-      )}
-      {publicRegion && (
-        <RegionPanel
-          regions={regions}
-          activeId={publicRegion.id}
-          mobileOpen={panel === 'regions'}
-          onClose={() => setPanel(null)}
-          onNavigate={navigate}
-        />
-      )}
-      {courseMode && course && (
-        <CoursePanel
-          course={course}
-          selectionId={courseSelection?.id}
-          objectiveId={objective?.id}
-          mobileOpen={panel === 'course'}
-          onClose={() => setPanel(null)}
-          onSelection={selectCourse}
-          onObjective={selectObjective}
-        />
-      )}
-      {!regional && (
-        <section
-          className={`layers-panel glass ${panel === 'layers' ? 'mobile-open' : ''}`}
-          aria-label="Anatomical layers"
+        <button
+          type="button"
+          className="brand-home"
+          onClick={home}
+          aria-label={courseMode ? 'Lamina, začetna stran' : 'Lamina home'}
+          title={courseMode ? 'Izberi predel' : 'Choose a region'}
         >
-          <div className="panel-heading">
-            <span>Systems</span>
-            <Button
-              variant="ghost"
-              className="mobile-only icon-button"
-              onClick={() => setPanel(null)}
-              aria-label="Close systems"
-            >
-              <X size={18} />
-            </Button>
-            <Badge variant="secondary" className="desktop-only small-number">
-              {activeSystems.length}
-            </Badge>
+          <AtlasBrand />
+        </button>
+        <span className="studio-location">
+          <ChevronRight size={14} />
+          {courseMode ? 'UNI · Fizioterapija' : regional ? 'Regional atlas' : 'Explorer'}
+        </span>
+        <div className="header-tools">
+          {studySet}
+          <ThemeToggle sl={courseMode} />
+          <CreditsButton compact sl={courseMode} />
+        </div>
+      </header>
+      <section className="model-workspace" aria-labelledby="region-title">
+        <div className="stage-heading">
+          <div>
+            <h1 id="region-title">{regionTitle}</h1>
+            <p className="scene-state" role="status">
+              {state.isolate
+                ? courseMode
+                  ? 'Samo izbrano'
+                  : 'Isolated structure'
+                : objective
+                  ? state.context?.length
+                    ? 'Okolica cilja'
+                    : 'Cilj brez modela'
+                  : courseMode
+                    ? `${visibleCount} delov modela`
+                    : `${visibleCount.toLocaleString('en')} ${visibleCount === 1 ? 'model part' : 'model parts'}`}
+            </p>
           </div>
-          <div className="layer-presets">
-            <Button
-              variant="ghost"
-              aria-pressed={activeSystems.every((x) => state.visible.includes(x.id))}
-              onClick={() => setLayers(activeSystems.map((x) => x.id))}
-            >
-              All
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={state.visible.length === 1 && state.visible[0] === 'skeletal'}
-              onClick={() => setLayers(['skeletal'])}
-            >
-              Skeleton
-            </Button>
-            <Button
-              variant="ghost"
-              aria-pressed={
-                state.visible.length === 6 &&
-                [
-                  'cardiac',
-                  'respiratory',
-                  'digestive',
-                  'urinary',
-                  'endocrine',
-                  'reproductive',
-                ].every((id) => state.visible.includes(id as SystemId))
-              }
-              onClick={() =>
-                setLayers([
-                  'cardiac',
-                  'respiratory',
-                  'digestive',
-                  'urinary',
-                  'endocrine',
-                  'reproductive',
-                ])
-              }
-            >
-              Organs
-            </Button>
-          </div>
-          <div className="system-list">
-            {activeSystems.map((s) => (
-              <div
-                className={`system-row ${state.visible.includes(s.id) ? 'enabled' : ''}`}
-                key={s.id}
-              >
-                <Button
-                  variant="ghost"
-                  className="system-name"
-                  title={`Show only ${s.name.toLowerCase()}`}
-                  onClick={() => setLayers([s.id])}
-                >
-                  <span className="system-dot" style={{background: s.color}} />
-                  {s.name}
-                  <span className="system-count">{counts[s.id]}</span>
-                </Button>
-                <Switch
-                  checked={state.visible.includes(s.id)}
-                  onCheckedChange={() => toggle(s.id)}
-                  aria-label={`Show ${s.name.toLowerCase()}`}
+          {atlas && filterElements && !objective && (
+            <RegionControls
+              atlas={atlas}
+              elements={filterElements}
+              side={activeLink.side}
+              layer={activeLink.layer}
+              onChange={changeRegionView}
+              sl={courseMode}
+            />
+          )}
+        </div>
+        <div className="stage-viewport">
+          {atlas && (
+            <Suspense fallback={null}>
+              <AnatomyScene
+                atlas={atlas}
+                state={{...state, labelConcepts}}
+                onSelect={choosePart}
+                onProgress={(n) => {
+                  setProgress(n);
+                  if (n === 100) setError('');
+                }}
+                onError={setError}
+              />
+            </Suspense>
+          )}
+          {progress < 100 && !error && (
+            <div className="loading glass" role="status">
+              <Activity size={18} />
+              <div>
+                <strong id="loading-label">
+                  {courseMode ? 'Priprava predela' : 'Preparing anatomy'}
+                </strong>
+                <span>
+                  {progress}% ·{' '}
+                  {state.scope?.length ?? state.context?.length ?? atlas?.parts.length ?? 0} pieces
+                </span>
+                <progress
+                  className="loading-track"
+                  aria-labelledby="loading-label"
+                  value={progress}
+                  max={100}
                 />
               </div>
-            ))}
-          </div>
-          <div className="panel-foot">
-            <span>{visibleCount.toLocaleString()} pieces visible</span>
-            <Button variant="ghost" onClick={() => setLayers([])}>
-              Hide all
-            </Button>
-          </div>
-        </section>
-      )}
-      {panel === 'search' && (
-        <section className="search-panel glass" aria-label="Find anatomy">
-          <div className="panel-heading">
-            <span>{courseMode ? 'Poišči strukturo' : 'Find a structure'}</span>
-            <Button
-              variant="ghost"
-              className="icon-button"
-              onClick={() => setPanel(null)}
-              aria-label="Close search"
-            >
-              <X size={18} />
-            </Button>
-          </div>
-          <Combobox<Concept>
-            items={results}
-            value={null}
-            onValueChange={(value) => {
-              if (value) choose(value);
-            }}
-            inputValue={query}
-            onInputValueChange={setQuery}
-            itemToStringLabel={(c) => c.name}
-            filter={null}
-            open
-            onOpenChange={(open) => {
-              if (!open) setPanel(null);
-            }}
-          >
-            <ComboboxInput
-              autoFocus
-              placeholder={
-                courseMode ? 'Slovensko, latinsko, English…' : 'Heart, femur, cranial nerve…'
-              }
-              aria-label="Search named anatomical structures"
-              showTrigger={false}
-            />
-            <ComboboxContent className="anatomy-search-results">
-              <ComboboxEmpty>
-                {courseMode ? 'Ni zadetkov.' : 'No structures match your search.'}
-              </ComboboxEmpty>
-              <ComboboxList>
-                {(c: Concept) => (
-                  <ComboboxItem key={c.id} value={c}>
-                    <span className="search-result-name">
-                      {courseMode && courseTerms.has(c.id) ? (
-                        <>
-                          <strong>{courseTerms.get(c.id)!.labels.sl}</strong>
-                          <small>
-                            {courseTerms.get(c.id)!.labels.la} · {c.name}
-                          </small>
-                        </>
-                      ) : (
-                        c.name
-                      )}
-                    </span>
-                    <span className="small-number">
-                      {c.elements.length} {c.elements.length === 1 ? 'piece' : 'pieces'}
-                    </span>
-                  </ComboboxItem>
-                )}
-              </ComboboxList>
-            </ComboboxContent>
-          </Combobox>
-          <p className="search-note">
-            {courseMode
-              ? 'Najprej predel, nato celoten atlas.'
-              : query
-                ? 'Up to 80 matches.'
-                : 'Search by name or catalogue ID.'}
-          </p>
-        </section>
-      )}
-      <nav className="view-controls glass" aria-label="Camera controls">
-        <label className="view-select">
-          <span>{courseMode ? 'Perspektiva' : 'Perspective'}</span>
-          <select
-            aria-label={courseMode ? 'Perspektiva' : 'Perspective'}
-            value={state.view}
-            onChange={(event) => changeView(event.target.value as View)}
-          >
-            {cameraViewOptions(atlas, state.scope ?? state.context, activeLink.side).map((view) => (
-              <option
-                key={view.id}
-                value={view.id}
-                disabled={state.explode > 0.8 && view.id !== 'front'}
-              >
-                {courseMode ? view.sl : view.en}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div
-          className="highlight-colours"
-          role="group"
-          aria-label={courseMode ? 'Barva poudarka' : 'Highlight colour'}
-        >
-          {(Object.keys(HIGHLIGHTS) as (keyof typeof HIGHLIGHTS)[]).map((colour) => (
-            <button
-              key={colour}
-              type="button"
-              className="highlight-swatch"
-              style={{'--swatch': HIGHLIGHTS[colour]} as React.CSSProperties}
-              aria-label={`${courseMode ? 'Poudarek' : 'Highlight'}: ${colour}`}
-              title={`${courseMode ? 'Poudarek' : 'Highlight'}: ${colour}`}
-              aria-pressed={(state.highlight ?? 'cyan') === colour}
-              onClick={() => setState((s) => ({...s, highlight: colour}))}
-            />
-          ))}
+            </div>
+          )}
+          {error && (
+            <div className="loading glass error" role="alert">
+              <p>{error}</p>
+              <Button variant="ghost" onClick={() => location.reload()}>
+                Reload viewer
+              </Button>
+            </div>
+          )}
         </div>
-        <i />
-        <Button
-          variant="ghost"
-          disabled={state.explode >= 0.4 || state.isolate || !!state.context?.length}
-          aria-label={state.rotate ? 'Pause rotation' : 'Rotate body'}
-          title={courseMode ? 'Vrtenje' : 'Auto rotate'}
-          className={state.rotate ? 'active' : ''}
-          onClick={() => setState((s) => ({...s, rotate: !s.rotate}))}
-        >
-          {state.rotate ? <Pause size={17} /> : <RotateCw size={18} />}
-        </Button>
-        <Button
-          variant="ghost"
-          aria-label="Reset view and layers"
-          title={courseMode ? 'Ponastavi' : 'Reset'}
-          onClick={reset}
-        >
-          <RotateCcw size={17} />
-        </Button>
-      </nav>
-      <div className={`bottom-dock glass ${courseMode ? 'course-dock' : ''}`}>
-        {regional && (
-          <Button
-            variant="ghost"
-            className="dock-current"
-            onClick={() => {
-              setPanel(null);
-              setDetails((value) => !value);
-            }}
-            aria-expanded={details}
-          >
-            <span>{courseMode ? 'Strukture' : 'Structures'}</span>
-            <small>
-              {state.scope?.length ?? 0} <ChevronRight size={12} />
-            </small>
-          </Button>
-        )}
-        {regional && !objective && (
-          <RegionControls
+        <div className="stage-tools">
+          <p className="stage-hint">
+            {courseMode
+              ? 'Povleci za vrtenje'
+              : state.explode > 0.8
+                ? 'Drag to pan'
+                : 'Drag to orbit'}
+          </p>
+          <CameraControls
+            atlas={atlas}
+            state={state}
             side={activeLink.side}
-            layer={activeLink.layer}
-            onChange={changeRegionView}
             sl={courseMode}
-          />
-        )}
-        <div className="explode-control">
-          <div className="explode-label">
-            <label id="explode-label">{courseMode ? 'Razmak' : 'Explode'}</label>
-            <output>{Math.round(state.explode * 100)}%</output>
-          </div>
-          <Slider
-            aria-labelledby="explode-label"
-            min={0}
-            max={100}
-            step={1}
-            value={[state.explode * 100]}
-            disabled={state.isolate || !!objective}
-            onValueChange={(v) =>
+            objective={!!objective}
+            onView={changeView}
+            onRotate={() => setState((s) => ({...s, rotate: !s.rotate}))}
+            onReset={reset}
+            onHighlight={(highlight) => {
+              setState((s) => ({...s, highlight}));
+              try {
+                localStorage.setItem(HIGHLIGHT_STORAGE_KEY, highlight);
+              } catch {
+                /* The highlight still works for this page when storage is unavailable. */
+              }
+            }}
+            onExplode={(explode) =>
               setState((s) => ({
                 ...s,
-                explode: (Array.isArray(v) ? v[0] : v) / 100,
-                view: (Array.isArray(v) ? v[0] : v) > 80 ? 'front' : s.view,
+                explode,
+                view: explode > 0.8 ? 'front' : s.view,
                 rotate: false,
               }))
             }
           />
         </div>
-        {state.selected.length > 0 && (
-          <Button
-            variant="ghost"
-            className="dock-isolate"
-            aria-pressed={state.isolate}
-            onClick={isolate}
+      </section>
+      <aside className="study-workspace" data-folded={folded} aria-label={labels.tools}>
+        <nav className="workspace-nav" aria-label={labels.controls}>
+          {regional && panelButton('regions', labels.regions, <MapIcon size={16} />)}
+          {panelButton(
+            'browse',
+            regional ? labels.structures : 'Systems',
+            regional ? <List size={16} /> : <Layers3 size={16} />,
+          )}
+          {panelButton(
+            'search',
+            labels.search,
+            <Search size={16} />,
+            labels.search,
+            labels.searchHint,
+          )}
+          {hasTarget && panelButton('study', labels.card, <BookOpen size={16} />, labels.studyCard)}
+          <button
+            className="fold-workspace"
+            type="button"
+            aria-expanded={!folded}
+            aria-controls="workspace-pane"
+            aria-label={folded ? labels.expand : labels.collapse}
+            onClick={() => setFolded(!folded)}
           >
-            <Focus size={16} />
-            <span>
-              {state.isolate
-                ? courseMode
-                  ? 'Predel'
-                  : 'Assembly'
-                : courseMode
-                  ? 'Samo izbrano'
-                  : 'Isolate'}
-            </span>
-          </Button>
-        )}
-        <CopySceneLink sl={courseMode} />
-      </div>
-      <footer className="studio-footer">
-        <span>
-          {courseMode
-            ? 'Povleci za vrtenje · izberi strukturo'
-            : state.explode > 0.8
-              ? 'Drag to pan · select to inspect'
-              : 'Drag to orbit · select to inspect'}
-        </span>
-        <Button
-          variant="ghost"
-          onClick={() => {
-            setDetails(false);
-            setPanel(null);
-            setAbout(true);
-          }}
-        >
-          Source & credits <ArrowUpRight size={12} />
-        </Button>
-      </footer>
-      {progress < 100 && !error && (
-        <div className="loading glass" role="status">
-          <Activity size={18} />
-          <div>
-            <strong id="loading-label">
-              {courseMode ? 'Priprava predela' : 'Preparing anatomy'}
-            </strong>
-            <span>
-              {progress}% ·{' '}
-              {state.scope?.length ?? state.context?.length ?? atlas?.parts.length ?? 0} pieces
-            </span>
-            <progress
-              className="loading-track"
-              aria-labelledby="loading-label"
-              value={progress}
-              max={100}
+            {folded ? <ChevronUp size={17} /> : <ChevronDown size={17} />}
+          </button>
+        </nav>
+        <div id="workspace-pane" className="workspace-pane" ref={pane} tabIndex={-1}>
+          {notice}
+          {panel === 'regions' && publicRegion && (
+            <RegionPanel regions={regions} activeId={publicRegion.id} onNavigate={navigate} />
+          )}
+          {panel === 'regions' && courseMode && course && (
+            <CoursePanel
+              course={course}
+              selectionId={courseSelection?.id}
+              objectiveId={objective?.id}
+              onSelection={selectCourse}
+              onObjective={selectObjective}
             />
-          </div>
-        </div>
-      )}
-      {error && (
-        <div className="loading glass error" role="alert">
-          <p>{error}</p>
-          <Button variant="ghost" onClick={() => location.reload()}>
-            Reload viewer
-          </Button>
-        </div>
-      )}
-      <Sheet
-        open={!regional && details && selectedParts.length > 0}
-        modal={false}
-        disablePointerDismissal
-        onOpenChange={setDetails}
-      >
-        <SheetContent
-          initialFocus={detailTitle}
-          className={`detail-sheet glass ${state.isolate ? 'is-isolated' : ''}`}
-          showCloseButton={true}
-        >
-          <div className="detail-header">
-            <div className="detail-accent" style={{background: system?.color}} />
-            <div className="eyebrow">{system?.name ?? 'ANATOMY'}</div>
-            <SheetTitle ref={detailTitle} tabIndex={-1} className="structure-title">
-              {chosen?.name}
-            </SheetTitle>
-          </div>
-          <div className="detail-scroll" key={`${chosen?.id}-${state.isolate}`}>
-            <details className="structure-explanation">
-              <summary>About this structure</summary>
-              <SheetDescription className="structure-description">
-                {chosen && selected ? explanation(chosen.name, selected.system) : ''}
-              </SheetDescription>
-            </details>
-            {chosen && !EXPLANATIONS[chosen.name.toLowerCase()] && (
-              <span className="context-note">
-                System overview · structure identified from source anatomy
-              </span>
-            )}
-            <div className="structure-meta">
-              <span>
-                Atlas reference<strong>{chosen?.id}</strong>
-              </span>
-              <span>
-                Selected pieces<strong>{state.selected.length.toLocaleString()}</strong>
-              </span>
-            </div>
-            {selectedParts.length > 1 && (
-              <div className="member-list">
-                <h3>Included structures</h3>
-                {selectedParts.slice(0, 50).map((p) => (
-                  <Button variant="ghost" key={p.id} onClick={() => choosePart(p.id)}>
-                    <span>{p.name}</span>
-                    <ChevronRight size={14} />
-                  </Button>
-                ))}
-                {selectedParts.length > 50 && (
-                  <p>And {selectedParts.length - 50} more modeled pieces.</p>
-                )}
+          )}
+          {panel === 'browse' && publicRegion && (
+            <RegionInspector
+              key={publicRegion.id}
+              parts={parts}
+              scope={state.scope ?? []}
+              selectedIds={state.selected}
+              onPart={choosePart}
+            />
+          )}
+          {panel === 'browse' && courseMode && course && runtime && (
+            <CourseInspector
+              course={course}
+              links={runtime.links}
+              scopeElements={state.scope}
+              selectedIds={state.selected}
+              target={hasTarget ? (chosen ?? undefined) : undefined}
+              side={activeLink.side}
+              selection={courseSelection}
+              term={courseTerm}
+              objective={objective}
+              mesh={activeLink.meshId ? parts.get(activeLink.meshId) : undefined}
+              parts={parts}
+              isolate={state.isolate}
+              context={!!state.context?.length}
+              onTerm={selectTerm}
+              onPart={choosePart}
+              onContext={() => navigate({...activeLink, context: !activeLink.context})}
+            />
+          )}
+          {panel === 'browse' && !regional && (
+            <section className="systems-panel" aria-label="Anatomical layers">
+              <div className="pane-heading">
+                <h2 className="pane-title">Body systems</h2>
+                <span>{activeSystems.length}</span>
               </div>
-            )}
-            <a
-              className="source-link"
-              href="https://lifesciencedb.jp/bp3d/"
-              target="_blank"
-              rel="noreferrer"
+              <div className="layer-presets">
+                <Button
+                  variant="ghost"
+                  aria-pressed={activeSystems.every((x) => state.visible.includes(x.id))}
+                  onClick={() => setLayers(activeSystems.map((x) => x.id))}
+                >
+                  All
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-pressed={state.visible.length === 1 && state.visible[0] === 'skeletal'}
+                  onClick={() => setLayers(['skeletal'])}
+                >
+                  Skeleton
+                </Button>
+                <Button
+                  variant="ghost"
+                  aria-pressed={
+                    state.visible.length === 6 &&
+                    [
+                      'cardiac',
+                      'respiratory',
+                      'digestive',
+                      'urinary',
+                      'endocrine',
+                      'reproductive',
+                    ].every((id) => state.visible.includes(id as SystemId))
+                  }
+                  onClick={() =>
+                    setLayers([
+                      'cardiac',
+                      'respiratory',
+                      'digestive',
+                      'urinary',
+                      'endocrine',
+                      'reproductive',
+                    ])
+                  }
+                >
+                  Organs
+                </Button>
+              </div>
+              <div className="system-list">
+                {activeSystems.map((s) => (
+                  <div
+                    className={`system-row ${state.visible.includes(s.id) ? 'enabled' : ''}`}
+                    key={s.id}
+                  >
+                    <Button
+                      variant="ghost"
+                      className="system-name"
+                      title={`Show only ${s.name.toLowerCase()}`}
+                      onClick={() => setLayers([s.id])}
+                    >
+                      <span className="system-dot" style={{background: s.color}} />
+                      {s.name}
+                      <span className="system-count">{counts[s.id]}</span>
+                    </Button>
+                    <Switch
+                      checked={state.visible.includes(s.id)}
+                      onCheckedChange={() => toggle(s.id)}
+                      aria-label={`Show ${s.name.toLowerCase()}`}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="panel-foot">
+                <span>{visibleCount.toLocaleString()} pieces visible</span>
+                <Button variant="ghost" onClick={() => setLayers([])}>
+                  Hide all
+                </Button>
+              </div>
+            </section>
+          )}
+          {panel === 'search' && (
+            <Suspense
+              fallback={
+                <p role="status">{courseMode ? 'Nalaganje iskanja…' : 'Opening search…'}</p>
+              }
             >
-              View anatomical source <ArrowUpRight size={14} />
-            </a>
+              <AnatomySearch
+                sl={courseMode}
+                results={results}
+                query={query}
+                courseTerms={courseTerms}
+                onChoose={choose}
+                onQuery={setQuery}
+              />
+            </Suspense>
+          )}
+          {panel === 'study' && atlas && chosen && hasTarget && (
+            <StructureStudyCard
+              atlas={atlas}
+              target={chosen}
+              meshId={activeLink.meshId}
+              selectedParts={selectedParts}
+              isolate={state.isolate}
+              onIsolate={isolate}
+              onClear={clearSelection}
+              onPart={choosePart}
+              onChoose={choose}
+              term={courseTerm}
+              sl={courseMode}
+              courseNotes={
+                courseMode && course && runtime && bindings.length > 0 ? (
+                  <SourceLinks course={course} links={runtime.links} ids={bindings} />
+                ) : undefined
+              }
+            />
+          )}
+        </div>
+        {panel !== 'study' && (
+          <div className="scene-share">
+            <CopySceneLink sl={courseMode} />
           </div>
-          <div className="detail-actions">
-            <Button className={`primary-action ${state.isolate ? 'active' : ''}`} onClick={isolate}>
-              <Focus size={18} />
-              {state.isolate ? 'Show surrounding anatomy' : 'Isolate structure'}
-              <ChevronRight size={16} />
-            </Button>
-            <Button
-              variant="ghost"
-              className="secondary-action"
-              onClick={() => {
-                clearRoute();
-                setState((s) => ({...s, selected: [], context: undefined, isolate: false}));
-              }}
-            >
-              Clear selection
-            </Button>
-            <CopySceneLink />
-          </div>
-        </SheetContent>
-      </Sheet>
-      {publicRegion && (
-        <RegionInspector
-          region={publicRegion}
-          parts={parts}
-          scope={state.scope ?? []}
-          selectedIds={state.selected}
-          selectedName={chosen?.name}
-          side={activeLink.side}
-          layer={activeLink.layer}
-          isolate={state.isolate}
-          open={details}
-          onOpenChange={setDetails}
-          onView={changeRegionView}
-          onPart={choosePart}
-          onIsolate={isolate}
-          onClear={() =>
-            navigate(
-              {
-                mode: 'region',
-                regionId: publicRegion.id,
-                side: activeLink.side,
-                layer: activeLink.layer,
-                view: state.view,
-              },
-              false,
-              true,
-            )
-          }
-        />
-      )}
-      {courseMode && course && runtime && (
-        <CourseInspector
-          course={course}
-          links={runtime.links}
-          scopeElements={state.scope}
-          selectedIds={state.selected}
-          target={activeLink.structureId || activeLink.meshId ? (chosen ?? undefined) : undefined}
-          side={activeLink.side}
-          layer={activeLink.layer}
-          onRegionView={changeRegionView}
-          selection={courseSelection}
-          term={courseTerm}
-          objective={objective}
-          mesh={activeLink.meshId ? parts.get(activeLink.meshId) : undefined}
-          parts={parts}
-          open={details}
-          isolate={state.isolate}
-          context={!!state.context?.length}
-          onOpenChange={setDetails}
-          onTerm={selectTerm}
-          onPart={choosePart}
-          onSelection={selectCourse}
-          onContext={() => navigate({...activeLink, context: !activeLink.context})}
-          onIsolate={isolate}
-        />
-      )}
-      <Sheet open={about} onOpenChange={setAbout}>
-        <SheetContent className="about-sheet glass">
-          <div className="eyebrow">SOURCE & SCOPE</div>
-          <SheetTitle className="structure-title">Source & credits</SheetTitle>
-          <SheetDescription>
-            Explore the adult male reference anatomy from BodyParts3D.
-          </SheetDescription>
-          <div className="about-copy">
-            <p>
-              <strong>Male · BodyParts3D</strong>
-              <br />
-              2,234 individual meshes and 3,432 named concepts from an adult male reference anatomy.
-            </p>
-            <p>
-              This reference does not contain every human structure or variation. Named concepts can
-              contain multiple pieces; each source mesh is rendered once.
-            </p>
-            <p>
-              Colors and system groupings are designed for exploration. The geometry is simplified
-              for the web, and short explanations provide general educational context. This is an
-              anatomical reference, not a diagnostic or surgical tool.
-            </p>
-            <h3>Source</h3>
-            <p>
-              BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0
-              International.
-            </p>
-            <a
-              href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Dataset license <ArrowUpRight size={14} />
-            </a>
-            <a
-              href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Original geometry & metadata <ArrowUpRight size={14} />
-            </a>
-            <a
-              href="https://academic.oup.com/nar/article/37/suppl_1/D782/1000752"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Read the source publication <ArrowUpRight size={14} />
-            </a>
-          </div>
-        </SheetContent>
-      </Sheet>
+        )}
+      </aside>
     </main>
   );
 }

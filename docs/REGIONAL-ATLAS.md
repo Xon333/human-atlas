@@ -14,7 +14,7 @@ There is no application geometry cache, service worker or background prefetch. N
 
 ## Selection
 
-A selected structure appears in the current highlight colour (cyan by default). The surrounding assembly stays visible. Isolation, rotation, camera views and Explorer's exploded layout have separate controls. Bone and muscle filters use the catalogue's anatomical classes. Source names and identifiers remain searchable.
+A selected structure takes the current highlight colour. The default is teal. The surrounding assembly stays visible. Isolation, rotation, camera views and Explorer's exploded layout have separate controls. Bone and muscle filters use the catalogue's anatomical classes. Source names and identifiers remain searchable.
 
 In the public Elbow region and in course selections that teach the brachialis, visible brachialis, humerus and ulna meshes can show name buttons. A short leader points to a surface that resolves to the same mesh as a canvas pick. The inspector list also provides access to covered structures. [Elbow example](uni-anatomy-roadmap.md#a-starting-view-that-works-today)
 

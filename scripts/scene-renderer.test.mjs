@@ -570,7 +570,10 @@ for (const view of ['right-side', 'side', 'superior', 'inferior'])
     const {atlas, buffer} = fixture(2),
       h = harness(t, async () => new Response(buffer));
     const state = {...initial, scope: ['part-0', 'part-1']};
+    h.host.clientWidth = 390;
+    h.host.clientHeight = 318;
     h.mount(atlas, state);
+    h.observers[0].callback();
     await settle();
     h.frame();
     h.mount(atlas, {...state, view});
@@ -586,6 +589,11 @@ for (const view of ['right-side', 'side', 'superior', 'inferior'])
             ? [0, 1, 0]
             : [0, -1, 0];
     assert.ok(offset.dot(new Three.Vector3(...axis)) > 0.99999);
+    for (const x of [-0.5, 0.5])
+      for (const y of [0.5, 1.5]) {
+        const corner = new Three.Vector3(x, y, 0).project(camera);
+        assert.ok(Math.abs(corner.x) < 1 && Math.abs(corner.y) < 1, 'Visible bounds fit the stage');
+      }
     assert.ok(camera.projectionMatrix.elements.every(Number.isFinite));
     assert.equal(h.owners.length, 1);
     assert.equal(h.requests.length, 2);
@@ -604,12 +612,17 @@ test('highlight colour changes preserve the assembly, camera and renderer', asyn
   });
   const shader = {uniforms: {}, vertexShader: '', fragmentShader: ''};
   material.onBeforeCompile(shader);
-  for (const highlight of ['magenta', 'lime', 'cyan']) {
+  for (const saved of ['teal', 'cobalt', null]) {
+    assert.equal(sceneState.readHighlight(saved), 'azure');
+  }
+  assert.ok(shader.uniforms.selectionAccent.value.equals(new Three.Color('#2ea3e6')));
+  for (const highlight of ['magenta', 'lime', 'azure']) {
+    assert.equal(sceneState.readHighlight(highlight), highlight);
     h.mount(atlas, {...state, highlight});
     h.frame();
     assert.ok(
-      shader.uniforms.selectionDisplayAccent.value.equals(
-        new Three.Color(sceneState.HIGHLIGHTS[highlight]).convertLinearToSRGB(),
+      shader.uniforms.selectionAccent.value.equals(
+        new Three.Color(sceneState.HIGHLIGHTS[highlight]),
       ),
     );
     assert.ok(position.equals(h.owners[0].camera.position));
@@ -620,7 +633,28 @@ test('highlight colour changes preserve the assembly, camera and renderer', asyn
   assert.equal(h.requests.length, 2);
 });
 
-test('elbow hover coalesces pointer work without drawing, selecting, or reviving a retired owner', async (t) => {
+test('body surface is opaque in its own assembly and translucent around internal structures', async (t) => {
+  const {atlas, buffer} = fixture(2),
+    h = harness(t, async () => new Response(buffer));
+  atlas.parts[0].system = 'integumentary';
+  h.mount(atlas, {...initial, visible: ['skeletal', 'integumentary']});
+  await settle();
+  h.frame();
+  const skin = h.owners[0].scene.children.find(
+    (o) => o.geometry?.getAttribute('partIndex')?.getX(0) === 0,
+  ).material;
+  assert.equal(skin.transparent, true);
+  assert.equal(skin.depthWrite, false);
+  assert.ok(skin.opacity < 1);
+  h.mount(atlas, {...initial, visible: ['integumentary']});
+  h.frame();
+  assert.equal(skin.transparent, false);
+  assert.equal(skin.depthWrite, true);
+  assert.equal(skin.opacity, 1);
+  assert.equal(h.owners.length, 1);
+});
+
+test('elbow hover redraws only when the tinted part changes and never revives a retired owner', async (t) => {
   const {atlas, buffer} = fixture(2);
   const h = harness(t, async () => new Response(buffer));
   const state = {
@@ -632,14 +666,23 @@ test('elbow hover coalesces pointer work without drawing, selecting, or reviving
   await settle();
   h.frame();
   const canvas = hostCanvas(h);
+  const stageOffset = {x: 328, y: 58};
+  h.host.getBoundingClientRect = () => ({
+    left: stageOffset.x,
+    top: stageOffset.y,
+    right: stageOffset.x + canvas.clientWidth,
+    bottom: stageOffset.y + canvas.clientHeight,
+    width: canvas.clientWidth,
+    height: canvas.clientHeight,
+  });
   const hover = h.host.children.find((e) => e.className === 'part-hover');
   const buttons = h.host.children.filter((e) => e.className === 'anatomy-label');
   const point = new Three.Vector3(0, 1, 0).project(h.owners[0].camera);
   const send = (type, options = {}) =>
     canvas.dispatchEvent(
       Object.assign(new Event(type), {
-        clientX: ((1 + point.x) * canvas.clientWidth) / 2,
-        clientY: ((1 - point.y) * canvas.clientHeight) / 2,
+        clientX: stageOffset.x + ((1 + point.x) * canvas.clientWidth) / 2,
+        clientY: stageOffset.y + ((1 - point.y) * canvas.clientHeight) / 2,
         pointerId: 1,
         pointerType: 'mouse',
         buttons: 0,
@@ -661,7 +704,10 @@ test('elbow hover coalesces pointer work without drawing, selecting, or reviving
   assert.equal(hover.textContent, 'Part 0');
   send('pointermove');
   assert.equal(h.frames.size, 0);
-  assert.equal(h.owners[0].renders, draws);
+  assert.equal(h.owners[0].renders, draws + 1);
+  send('pointermove', {clientY: stageOffset.y + ((1 - point.y) * canvas.clientHeight) / 2 + 1});
+  h.frame();
+  assert.equal(h.owners[0].renders, draws + 1);
   assert.deepEqual(h.selections, []);
 
   h.controls[0].target.x += 8;
