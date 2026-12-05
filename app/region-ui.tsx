@@ -174,7 +174,13 @@ export function RegionChooser({
                       regions={inOrder(regions, group.base)}
                       onNavigate={onNavigate}
                     />
-                    <details>
+                    <details
+                      onBlur={(event) => {
+                        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                          event.currentTarget.open = false;
+                        }
+                      }}
+                    >
                       <summary>
                         Joints &amp; whole limb <ChevronDown size={16} aria-hidden="true" />
                       </summary>

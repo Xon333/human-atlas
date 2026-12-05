@@ -61,7 +61,7 @@ export function RegionControls({
                 type="button"
                 aria-label={SIDE_LABELS[value][locale]}
                 aria-pressed={side === 'both' || side === value}
-                disabled={!sides.includes(next)}
+                disabled={side === value || !sides.includes(next)}
                 onClick={() => onChange({side: next})}
               >
                 {value === 'left' ? 'L' : 'R'}
