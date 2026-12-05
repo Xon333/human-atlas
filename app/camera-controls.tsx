@@ -128,7 +128,7 @@ export function CameraControls({
                       aria-pressed={(state.highlight ?? DEFAULT_HIGHLIGHT) === key}
                       onClick={() => onHighlight(key)}
                     >
-                      <i style={{background: HIGHLIGHTS[key]}}>
+                      <i style={{background: `var(--highlight-${key}, ${HIGHLIGHTS[key]})`}}>
                         {(state.highlight ?? DEFAULT_HIGHLIGHT) === key && <Check size={12} />}
                       </i>
                       {HIGHLIGHT_LABELS[key][locale]}

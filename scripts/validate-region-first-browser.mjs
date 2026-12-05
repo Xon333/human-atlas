@@ -319,6 +319,13 @@ export async function checkRegionFirst({
       ]);
       await page.getByRole('heading', {name: 'Choose a region', exact: true}).waitFor({timeout});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor({timeout});
+      assert.equal(await page.title(), 'Lamina');
+      const brand = page.locator('.chooser-header .atlas-brand');
+      assert.equal((await brand.textContent()).trim(), 'Lamina');
+      assert.equal(await brand.locator('svg path').count(), 3);
+      const markBackground = () =>
+        brand.locator('.brand-mark').evaluate((mark) => getComputedStyle(mark).backgroundColor);
+      assert.equal(await markBackground(), 'rgb(35, 51, 55)');
       await noScene('Cold blank chooser');
       await state('meta[name=theme-color]', 'content', '#182326');
       await page.getByRole('button', {name: 'Switch to light mode'}).waitFor();
@@ -330,6 +337,7 @@ export async function checkRegionFirst({
       await state('meta[name=theme-color]', 'content', '#f7f5ef');
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.getByRole('button', {name: 'Switch to dark mode'}).waitFor();
+      assert.equal(await markBackground(), 'rgb(234, 230, 220)');
       await screenshot('chooser-light-mobile');
       const homeLayout = () =>
         page
@@ -360,6 +368,7 @@ export async function checkRegionFirst({
       await screenshot('chooser-joints-mobile');
       await jointMenu.locator('summary').click();
       await page.getByRole('button', {name: 'Sources & credits'}).click();
+      await page.getByText('Lamina uses the BodyParts3D adult male reference model.').waitFor();
       await page.getByRole('link', {name: 'CC BY 4.0 license'}).waitFor();
       assert.equal(
         await page.getByRole('link', {name: 'CC BY 4.0 license'}).getAttribute('href'),
@@ -410,6 +419,7 @@ export async function checkRegionFirst({
       await state('main', 'data-region', 'hand');
       await ready();
       await checkAssembly();
+      await page.waitForFunction(() => document.title === 'Hand · Lamina');
       const handBoth = await live('Hand');
       record('Hand opens from chooser UI as an unselected assembly', handBoth);
 
@@ -582,7 +592,7 @@ export async function checkRegionFirst({
 
       phase = 'return-home';
       await page.keyboard.press('Escape');
-      await page.getByRole('button', {name: 'Human Atlas home', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       assert.equal(await page.locator('canvas').count(), 0);
       await retired(foot, 'Return home disposes Foot');
@@ -599,7 +609,7 @@ export async function checkRegionFirst({
         .waitFor();
       await screenshot('thorax-second-rib');
       const thorax = await live('Thorax plate');
-      await page.getByRole('button', {name: 'Human Atlas home', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       await retired(thorax, 'Returning home releases the illustrated thorax');
 
@@ -616,7 +626,7 @@ export async function checkRegionFirst({
       await state('.scene', 'data-highlighted-parts', 1);
       await page.getByRole('heading', {name: 'Skin', exact: true}).waitFor();
       await screenshot('body-surface-selected');
-      await page.getByRole('button', {name: 'Human Atlas home', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       await retired(surfaceOwner, 'Returning home releases the surface view');
 
@@ -646,7 +656,14 @@ export async function checkRegionFirst({
       assert.equal(route().mode, 'explorer');
       assert.deepEqual(await live('Explorer selection'), explorer);
       await page.getByRole('button', {name: 'Display settings'}).click();
+      const azure = page.getByRole('button', {name: 'Azure', exact: true});
+      assert.equal(await azure.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        await azure.locator('i').evaluate((swatch) => getComputedStyle(swatch).backgroundColor),
+        'rgb(28, 138, 209)',
+      );
       await page.getByRole('button', {name: 'Carmine', exact: true}).click();
+      assert.equal(await azure.getAttribute('aria-pressed'), 'false');
       await screenshot('display-settings-desktop');
       await page.keyboard.press('Escape');
       await page.getByRole('button', {name: 'Study card', exact: true}).click();
@@ -665,7 +682,7 @@ export async function checkRegionFirst({
         'Full Explorer search opens the humerus card and display settings preserve geometry ownership',
       );
       phase = 'explorer-home';
-      await page.getByRole('button', {name: 'Human Atlas home', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       assert.equal(await page.locator('canvas').count(), 0);
       await retired(explorer, 'Return home disposes Full Body Explorer');
@@ -811,7 +828,7 @@ export async function checkRegionFirst({
         {mesh: 'FJ1486', structure: 'FMA37667', visibleParts: elbowScope},
       );
       await page.keyboard.press('Escape');
-      await page.getByRole('button', {name: 'Human Atlas home', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       await retired(elbow, 'Return home releases elbow labels and geometry');
       assert.equal(await page.locator('.anatomy-label').count(), 0);
@@ -949,7 +966,7 @@ export async function checkRegionFirst({
         });
         phase = 'course-home';
         await page.keyboard.press('Escape');
-        await page.getByRole('button', {name: 'Human Atlas, začetna stran', exact: true}).click();
+        await page.getByRole('button', {name: 'Lamina, začetna stran', exact: true}).click();
         await state('main', 'data-mode', 'chooser');
         await retired(courseOwner, 'Return home disposes direct course assembly');
       }

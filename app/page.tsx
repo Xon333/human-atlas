@@ -398,10 +398,10 @@ export default function Home() {
     document.documentElement.lang = sceneReady && courseMode ? 'sl' : 'en';
     document.title =
       sceneReady && courseMode
-        ? `${objective?.shortLabel ?? objective?.labels.sl ?? courseTerm?.labels.sl ?? courseSelection?.region?.label ?? courseSelection?.label ?? 'UNI'} · Human Atlas`
+        ? `${objective?.shortLabel ?? objective?.labels.sl ?? courseTerm?.labels.sl ?? courseSelection?.region?.label ?? courseSelection?.label ?? 'UNI'} · Lamina`
         : sceneReady && publicRegion
-          ? `${publicRegion.label} · Human Atlas`
-          : 'Human Atlas';
+          ? `${publicRegion.label} · Lamina`
+          : 'Lamina';
   }, [sceneReady, courseMode, courseTerm, courseSelection, objective, publicRegion]);
   const selectCourse = (selection: CourseSelection) => {
     if (course)
@@ -644,11 +644,14 @@ export default function Home() {
         }}
       />
     );
+  const highlight = state.highlight ?? DEFAULT_HIGHLIGHT;
   return (
     <main
       className={`studio ${courseMode ? 'course-mode' : ''} ${regional ? 'regional-mode' : ''}`}
       style={
-        {'--highlight': HIGHLIGHTS[state.highlight ?? DEFAULT_HIGHLIGHT]} as React.CSSProperties
+        {
+          '--highlight': `var(--highlight-${highlight}, ${HIGHLIGHTS[highlight]})`,
+        } as React.CSSProperties
       }
       data-mode={courseMode ? 'course' : publicRegion ? 'region' : 'explorer'}
       data-region={publicRegion?.id ?? ''}
@@ -664,7 +667,7 @@ export default function Home() {
           type="button"
           className="brand-home"
           onClick={home}
-          aria-label={courseMode ? 'Human Atlas, začetna stran' : 'Human Atlas home'}
+          aria-label={courseMode ? 'Lamina, začetna stran' : 'Lamina home'}
           title={courseMode ? 'Izberi predel' : 'Choose a region'}
         >
           <AtlasBrand />

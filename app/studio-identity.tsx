@@ -1,6 +1,6 @@
 import {useState} from 'react';
 import {OPENSTAX_BOOK_URL} from './structure-study-data';
-import {ArrowUpRight, BookOpen, Info, Moon, Sun} from 'lucide-react';
+import {ArrowUpRight, Info, Moon, Sun} from 'lucide-react';
 import {
   Sheet,
   SheetContent,
@@ -13,9 +13,28 @@ export function AtlasBrand() {
   return (
     <span className="atlas-brand">
       <span className="brand-mark" aria-hidden="true">
-        <BookOpen size={22} strokeWidth={1.6} />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path
+            d="M6.5 4.5C6.5 11.5 7.2 15.2 10.2 17.4C12.3 18.9 15.4 19 19 18.2"
+            stroke="currentColor"
+            strokeWidth="1.85"
+            strokeLinecap="round"
+          />
+          <path
+            d="M10.2 5.2C10.2 10.4 10.9 13.3 13.2 14.9C14.8 16 16.9 16.1 19.2 15.6"
+            stroke="var(--brand-mark-mid)"
+            strokeWidth="1.55"
+            strokeLinecap="round"
+          />
+          <path
+            d="M13.8 6.4C13.9 9.5 14.5 11.4 16.1 12.4C17.1 13 18.1 13.1 19.2 12.9"
+            stroke="var(--brand-mark-accent)"
+            strokeWidth="1.45"
+            strokeLinecap="round"
+          />
+        </svg>
       </span>
-      Human Atlas
+      Lamina
     </span>
   );
 }
@@ -75,7 +94,7 @@ export function CreditsButton({compact = false, sl = false}: {compact?: boolean;
       <SheetContent className="credits-sheet" lang="en">
         <SheetTitle className="sheet-title">Sources &amp; credits</SheetTitle>
         <SheetDescription className="sheet-intro">
-          Human Atlas uses the BodyParts3D adult male reference model.
+          Lamina uses the BodyParts3D adult male reference model.
         </SheetDescription>
         <section>
           <h3>Model and license</h3>
@@ -116,9 +135,9 @@ export function CreditsButton({compact = false, sl = false}: {compact?: boolean;
         <section>
           <h3>Adaptations and scope</h3>
           <p>
-            Human Atlas converts the axes and units, simplifies the meshes, and assigns display
-            colors and regional groups. The thorax illustration is a still rendering of these
-            meshes. The model represents one reference anatomy for teaching.
+            Lamina converts the axes and units, simplifies the meshes, and assigns display colors
+            and regional groups. The thorax illustration is a still rendering of these meshes. The
+            model represents one reference anatomy for teaching.
           </p>
           <a href="/ATTRIBUTION.md" target="_blank" rel="noreferrer">
             Full attribution and model history <ArrowUpRight size={15} />

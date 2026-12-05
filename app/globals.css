@@ -63,6 +63,9 @@
   --stage-center: #37494a;
   --stage-edge: #253536;
 }
+:root:not(.dark) {
+  --highlight-azure: #1c8ad1;
+}
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -153,11 +156,21 @@ button svg {
   white-space: nowrap;
 }
 .brand-mark {
+  --brand-mark-mid: #2d6658;
+  --brand-mark-accent: #a76b24;
   width: 34px;
   height: 34px;
-  color: var(--primary-foreground);
-  background: var(--primary);
+  color: #182326;
+  background: #eae6dc;
+  border: 1px solid #d5cfc1;
   border-radius: 9px 9px 9px 3px;
+}
+.dark .brand-mark {
+  --brand-mark-mid: #a8d7c3;
+  --brand-mark-accent: #e2ae61;
+  color: #ecf0e9;
+  background: #233337;
+  border-color: #354b50;
 }
 .theme-toggle,
 .credits-trigger.compact {
