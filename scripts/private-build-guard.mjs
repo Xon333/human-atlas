@@ -22,6 +22,8 @@ const REVIEWED_PUBLIC_FILES = new Set([
   'ATTRIBUTION.md',
   'favicon.svg',
   'models/atlas.json',
+  // Cropped from the public region chooser screenshot in docs/assets/lamina-home.png.
+  'og-image.png',
   'thorax-plate.webp',
 ]);
 const REVIEWED_CLIENT_ASSETS = new Set();
