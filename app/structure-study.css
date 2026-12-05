@@ -1,0 +1,325 @@
+.structure-study-card {
+  min-width: 0;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.study-card-heading {
+  position: relative;
+  padding: 17px 42px 0 18px;
+}
+.study-card-meta {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.study-reference,
+.saved-structures small {
+  font:
+    10px/1.5 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  letter-spacing: 0.02em;
+}
+.study-reference {
+  padding-left: 9px;
+  border-left: 1px solid var(--border);
+}
+.study-card-dismiss {
+  position: absolute;
+  right: 7px;
+  top: 6px;
+  color: var(--muted-foreground);
+  width: 36px;
+  height: 36px;
+}
+.study-card-name,
+.study-set-sheet h2 {
+  margin: 4px 0 0;
+  font: 400 clamp(22px, 2.2vw, 29px)/1.07 var(--editorial, Georgia, serif);
+  color: var(--foreground);
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.study-card-name:first-letter,
+.study-connections button:first-letter {
+  text-transform: uppercase;
+}
+.study-card-latin {
+  margin: 5px 0 0;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted-foreground);
+}
+.study-card-body {
+  padding: 0 18px;
+}
+.study-card-note,
+.study-card-locations {
+  margin: 10px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.study-card-locations span:first-child,
+.study-connections h3,
+.study-card-sources > span {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+.study-card-locations span:first-child {
+  display: block;
+}
+.study-connections {
+  margin-block: 9px 5px;
+}
+.study-connections h3 {
+  margin: 0;
+}
+.study-connections > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.study-connections button:not([data-slot]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding: 0;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 550;
+  text-align: start;
+}
+.study-connections button:hover,
+.study-card-sources a:hover,
+.study-members button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.study-card-sources {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 5px;
+  margin: 5px 0 9px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.study-card-sources > span:not(:first-child) {
+  padding-inline-start: 7px;
+  border-inline-start: 1px solid var(--border);
+}
+.study-card-sources a {
+  display: inline-flex;
+  gap: 1px;
+  align-items: center;
+  color: var(--foreground);
+  text-decoration-color: var(--input);
+  text-underline-offset: 2px;
+}
+.study-course-notes,
+.study-members {
+  margin-block: 6px;
+}
+.study-course-notes > summary,
+.study-members > summary {
+  cursor: pointer;
+  padding: 5px 0;
+  font-size: 12px;
+  color: var(--primary);
+}
+.study-members > summary span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.study-members ul,
+.saved-structures {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.study-members ul {
+  max-height: 160px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.study-members button,
+.study-set-open {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  text-align: start;
+}
+.study-members button {
+  min-height: 34px;
+  padding: 4px;
+  font-size: 12px;
+}
+.study-course-notes .course-sources > h3 {
+  display: none;
+}
+.study-card-actions {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--border);
+}
+.study-card-actions button[data-slot] {
+  flex: 1 1 auto;
+  min-height: 38px;
+  height: auto;
+  gap: 5px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.study-card-actions .scene-link-control {
+  display: flex;
+  flex: 1 1 auto;
+}
+.study-card-actions .scene-link-control > button {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.study-card-actions .scene-link-control > button:hover {
+  background: var(--primary-hover);
+}
+.study-card-actions .scene-link-control:has(.copy-fallback) {
+  display: grid;
+  flex-basis: 100%;
+}
+.study-storage-notice {
+  padding: 5px 12px 12px;
+  font-size: 12px;
+  color: var(--destructive);
+}
+.study-set-trigger {
+  gap: 6px;
+  font-size: 12px;
+}
+.study-set-count {
+  padding: 0 5px;
+  min-width: 18px;
+  border-radius: 4px;
+  text-align: center;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.study-set-sheet[data-slot] {
+  width: min(370px, 100%);
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--foreground);
+  border-color: var(--border);
+  padding: 28px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  gap: 6px;
+}
+.study-set-sheet h2 {
+  margin: 0 25px 0 0;
+}
+.study-set-sheet p {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.study-set-sheet li {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+}
+.saved-structures {
+  margin-top: 12px;
+}
+.study-set-open {
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+  padding: 12px 4px;
+}
+.study-set-open > span {
+  display: grid;
+  gap: 3px;
+}
+.study-set-open strong {
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.study-set-open small,
+.study-set-open > svg {
+  color: var(--muted-foreground);
+}
+.study-set-open:hover strong {
+  color: var(--primary);
+}
+.study-set-empty {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-inset);
+  color: var(--primary);
+}
+.study-set-empty svg {
+  flex: none;
+}
+@media (max-width: 767px) {
+  .study-card-heading {
+    padding: 11px 40px 0 14px;
+  }
+  .study-card-body {
+    padding-inline: 14px;
+  }
+  .study-card-name {
+    font-size: 23px;
+  }
+  .study-card-note,
+  .study-card-locations {
+    margin: 6px 0;
+    line-height: 1.4;
+  }
+  .study-connections {
+    margin-block: 4px;
+  }
+  .study-connections h3 {
+    display: inline;
+    margin-right: 7px;
+  }
+  .study-connections > div {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .study-card-actions {
+    padding: 5px 9px;
+  }
+  .study-card-actions button[data-slot],
+  .study-set-trigger,
+  .study-set-sheet li > button,
+  .study-card-dismiss {
+    min-height: 44px;
+  }
+  .study-card-dismiss {
+    min-width: 44px;
+    right: 2px;
+    top: 1px;
+  }
+}

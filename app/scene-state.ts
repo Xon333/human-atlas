@@ -1,10 +1,20 @@
 import type {Part, SystemId} from './anatomy';
 import type {View} from './camera-views';
 
-export const HIGHLIGHTS = {cyan: '#00e5ff', magenta: '#ff3df2', lime: '#c6ff00'} as const;
+export const HIGHLIGHTS = {azure: '#2ea3e6', magenta: '#bd4c61', lime: '#c18432'} as const;
+export const DEFAULT_HIGHLIGHT = 'azure';
+export const HIGHLIGHT_STORAGE_KEY = 'human-atlas.highlight';
+
+export function readHighlight(value: unknown): keyof typeof HIGHLIGHTS {
+  return value === 'magenta' || value === 'lime' ? value : DEFAULT_HIGHLIGHT;
+}
+export const HIGHLIGHT_LABELS = {
+  azure: {en: 'Azure', sl: 'Azurna'},
+  magenta: {en: 'Carmine', sl: 'Karminska'},
+  lime: {en: 'Amber', sl: 'Jantarna'},
+} as const;
 export interface SceneState {
   highlight?: keyof typeof HIGHLIGHTS;
-  inspectorOpen?: boolean;
   labelConcepts?: ReadonlyMap<string, string>;
   scope?: string[];
   context?: string[];

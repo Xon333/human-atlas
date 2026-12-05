@@ -11,7 +11,7 @@ import {PointerTap} from './pointer-tap';
 import {CAMERA_VIEWS, type View} from './camera-views';
 import {SYSTEMS, type SystemId} from './anatomy';
 import type {SceneGeometry} from './scene-scope';
-import {HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
+import {DEFAULT_HIGHLIGHT, HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
 let nextOwner = 0;
 interface Props {
   geometry: SceneGeometry;
@@ -50,9 +50,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       frame = 0,
       dirty = true,
       ready = false,
-      lastView = '',
-      lastReset = -1,
-      lastIsolate = '',
+      lastFit = '',
       layoutKey = '',
       amount = 0;
     let inViewport = true,
@@ -95,7 +93,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     const abort = new AbortController();
     let renderer: T.WebGLRenderer;
     try {
-      renderer = new T.WebGLRenderer({antialias: true, alpha: false});
+      renderer = new T.WebGLRenderer({antialias: true, alpha: true});
     } catch {
       el.dataset.loadState = 'error';
       error.current(
@@ -105,10 +103,10 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     }
     const gpu = new GpuFrameGate(renderer.getContext());
     renderer.setPixelRatio(Math.min(devicePixelRatio, innerWidth < 768 ? 1.5 : 2));
-    renderer.setClearColor('#080c13');
+    renderer.setClearColor(0, 0);
     renderer.outputColorSpace = T.SRGBColorSpace;
     renderer.toneMapping = T.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.02;
+    renderer.toneMappingExposure = 1;
     el.appendChild(renderer.domElement);
     renderer.domElement.setAttribute(
       'aria-label',
@@ -131,50 +129,13 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     scene.environment = env.texture;
     room.dispose();
     pmrem.dispose();
-    scene.add(new T.HemisphereLight(0xffffff, 0xb5c6dc, 0.65));
-    const key = new T.DirectionalLight(0xfffaf4, 1.7);
-    key.position.set(-2, 4, 3);
+    scene.add(new T.HemisphereLight(0xfff6e8, 0xbbb2a5, 0.48));
+    const key = new T.DirectionalLight(0xfff6e9, 2.45);
+    key.position.set(-3, 4, 3);
     scene.add(key);
-    const rim = new T.DirectionalLight(0xe9f0ff, 1.0);
+    const rim = new T.DirectionalLight(0xe2edff, 1.35);
     rim.position.set(2, 2, -3);
     scene.add(rim);
-    const ground = new T.Mesh(
-      new T.CircleGeometry(30, 96),
-      new T.MeshStandardMaterial({color: 0x111518, roughness: 1}),
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.019;
-    scene.add(ground);
-    const platform = new T.Mesh(
-      new T.CylinderGeometry(0.68, 0.7, 0.028, 100),
-      new T.MeshStandardMaterial({color: 0x242b30, metalness: 0.12, roughness: 0.67}),
-    );
-    platform.position.y = -0.016;
-    scene.add(platform);
-    const ring = new T.Mesh(
-      new T.RingGeometry(0.63, 0.632, 128),
-      new T.MeshBasicMaterial({
-        color: 0x93a0a8,
-        transparent: true,
-        opacity: 0.4,
-        side: T.DoubleSide,
-      }),
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.001;
-    scene.add(ring);
-    const innerRing = new T.Mesh(
-      new T.RingGeometry(0.55, 0.551, 128),
-      new T.MeshBasicMaterial({
-        color: 0x697780,
-        transparent: true,
-        opacity: 0.26,
-        side: T.DoubleSide,
-      }),
-    );
-    innerRing.rotation.x = -Math.PI / 2;
-    innerRing.position.y = 0.001;
-    scene.add(innerRing);
     const width = T.MathUtils.ceilPowerOfTwo(parts.length);
     let data = new Float32Array(width * 4),
       selectedData = new Uint8Array(width * 4),
@@ -203,8 +164,6 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
             new T.Vector3().fromArray(p.bounds[1]),
           ),
       );
-    let packingWidth = 1,
-      packingHeight = 1;
     const markerGeometry = new T.BufferGeometry();
     markerGeometry.setAttribute('position', new T.BufferAttribute(markerPositions, 3));
     const markerMaterial = new T.PointsMaterial({
@@ -261,18 +220,15 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       return best;
     };
     const selectionActive = {value: 0},
-      selectionAccent = {value: new T.Color(HIGHLIGHTS.cyan)},
-      selectionDisplayAccent = {value: new T.Color(HIGHLIGHTS.cyan).convertLinearToSRGB()};
+      selectionAccent = {value: new T.Color(HIGHLIGHTS[DEFAULT_HIGHLIGHT])},
+      hoveredPart = {value: -1};
     const materialFor = (system: string) => {
       const m = new T.MeshStandardMaterial({
         color: SYSTEMS.find((s) => s.id === system)?.color ?? '#aebbb8',
-        metalness: 0.02,
-        roughness: 0.7,
-        envMapIntensity: 0.55,
+        metalness: 0,
+        roughness: 0.88,
+        envMapIntensity: 0.27,
         side: T.DoubleSide,
-        transparent: system === 'integumentary',
-        opacity: system === 'integumentary' ? 0.1 : 1,
-        depthWrite: system !== 'integumentary',
       });
       m.onBeforeCompile = (shader) => {
         shader.uniforms.partState = {value: partTexture};
@@ -280,30 +236,51 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         shader.uniforms.stateWidth = {value: width};
         shader.uniforms.selectionActive = selectionActive;
         shader.uniforms.selectionAccent = selectionAccent;
-        shader.uniforms.selectionDisplayAccent = selectionDisplayAccent;
-        shader.vertexShader =
-          'attribute float partIndex; uniform sampler2D partState; uniform sampler2D selectionState; uniform float stateWidth; varying float partVisible; varying float partSelected;\n' +
-          shader.vertexShader;
+        shader.uniforms.hoveredPart = hoveredPart;
+        const varyings = `varying float partVisible;
+          varying float partSelected;
+          varying float partHovered;`;
+        shader.vertexShader = `attribute float partIndex;
+          uniform sampler2D partState;
+          uniform sampler2D selectionState;
+          uniform float stateWidth;
+          uniform float hoveredPart;
+          ${varyings}
+          ${shader.vertexShader}`;
         shader.vertexShader = shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nvec2 stateUv = vec2((partIndex + 0.5) / stateWidth, 0.5); vec4 state = texture2D(partState, stateUv); transformed += state.xyz; partVisible = state.w; partSelected = texture2D(selectionState, stateUv).r;',
+          `#include <begin_vertex>
+          vec2 stateUv = vec2((partIndex + 0.5) / stateWidth, 0.5);
+          vec4 state = texture2D(partState, stateUv);
+          transformed += state.xyz;
+          partVisible = state.w;
+          partSelected = texture2D(selectionState, stateUv).r;
+          partHovered = 1.0 - step(0.5, abs(partIndex - hoveredPart));`,
         );
-        shader.fragmentShader =
-          'uniform float selectionActive; uniform vec3 selectionAccent; uniform vec3 selectionDisplayAccent; varying float partVisible; varying float partSelected;\n' +
-          shader.fragmentShader;
+        shader.fragmentShader = `uniform float selectionActive;
+          uniform vec3 selectionAccent;
+          ${varyings}
+          ${shader.fragmentShader}`;
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <clipping_planes_fragment>',
           '#include <clipping_planes_fragment>\nif (partVisible < 0.5) discard;',
         );
+        // Tint the diffuse material in linear colour. The actual normals, lights and
+        // occlusion still model every ridge and recess, including on the active part.
         shader.fragmentShader = shader.fragmentShader.replace(
           '#include <color_fragment>',
-          '#include <color_fragment>\nfloat contextLight = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));\nvec3 contextColor = vec3(0.10, 0.13, 0.16) + contextLight * vec3(0.26, 0.28, 0.30);\ndiffuseColor.rgb = mix(diffuseColor.rgb, contextColor, selectionActive * (1.0 - partSelected) * 0.88);\ndiffuseColor.rgb = mix(diffuseColor.rgb, selectionAccent, partSelected);\ndiffuseColor.a = mix(diffuseColor.a, 1.0, partSelected);',
+          `#include <color_fragment>
+          vec3 contextColor = vec3(0.16, 0.15, 0.13) + 0.45 * luminance(diffuseColor.rgb);
+          diffuseColor.rgb = mix(diffuseColor.rgb, contextColor, selectionActive * 0.72);
+          float tint = max(partSelected, partHovered * 0.58);
+          diffuseColor.rgb = mix(diffuseColor.rgb, selectionAccent, tint);
+          diffuseColor.a = mix(diffuseColor.a, 1.0, partSelected);`,
         );
-        // Apply the selected hue after tone mapping so white lights cannot bleach it.
-        // Keep restrained surface shading and normal depth/occlusion, with no extra pass.
         shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <colorspace_fragment>',
-          '#include <colorspace_fragment>\nfloat selectionShade = 0.72 + 0.28 * clamp(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);\ngl_FragColor.rgb = mix(gl_FragColor.rgb, selectionDisplayAccent * selectionShade, partSelected);',
+          '#include <opaque_fragment>',
+          `float edge = 1.0 - saturate(dot(normal, normalize(vViewPosition)));
+          outgoingLight += selectionAccent * (0.025 + 0.22 * edge * edge) * tint;
+          #include <opaque_fragment>`,
         );
       };
       materials.push(m);
@@ -366,39 +343,48 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
 
     const viewDirection = (view: View) =>
       new T.Vector3(...CAMERA_VIEWS[view].direction).normalize();
-    const fit = (view: View, extent = 0) => {
-      const mobile = el.clientWidth < 768,
-        normalDistance = mobile
-          ? Math.max(
-              4.5,
-              (1.8 * el.clientHeight) /
-                Math.max(160, el.clientHeight - 350) /
-                (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2))),
-            )
-          : 4;
-      const reservedHeight = mobile ? 350 : 270;
-      const availableAspect = Math.max(
-        0.35,
-        (el.clientWidth - (mobile ? 40 : 340)) / Math.max(160, el.clientHeight - reservedHeight),
-      );
-      const atlasDistance =
-        (Math.max(packingHeight, packingWidth / availableAspect) /
-          (2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)))) *
-        (el.clientHeight / Math.max(160, el.clientHeight - reservedHeight)) *
-        1.08;
-      const distance = T.MathUtils.lerp(normalDistance, Math.max(0.2, atlasDistance), extent);
-      if (extent > 0.8) view = 'front';
-      const direction = viewDirection(view);
-      controls.target.set(
-        extent > 0.1 && el.clientWidth > 767 ? -packingWidth * 0.12 : 0,
-        extent > 0.1 || mobile ? 0.85 : 0.68,
-        0,
-      );
-      camera.position.copy(controls.target).addScaledVector(direction, distance);
+    // Fit the visible assembly inside its own canvas. Controls and inspectors occupy
+    // separate layout cells. Projecting the corners also handles side and pole views.
+    const fit = (view: View) => {
+      const box = new T.Box3(),
+        translated = new T.Box3(),
+        offset = new T.Vector3();
+      bounds.forEach((source, i) => {
+        if (data[i * 4 + 3] > 0.5)
+          box.union(translated.copy(source).translate(offset.fromArray(data, i * 4)));
+      });
+      if (box.isEmpty()) return;
+      const center = box.getCenter(new T.Vector3()),
+        direction = viewDirection(view),
+        right = new T.Vector3().crossVectors(camera.up, direction).normalize(),
+        up = new T.Vector3().crossVectors(direction, right),
+        tangent = Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
+        padding = latest.current.state.labelConcepts ? 1.22 : 1.12;
+      let distance = controls.minDistance;
+      for (let i = 0; i < 8; i++) {
+        offset
+          .set(
+            i & 1 ? box.max.x : box.min.x,
+            i & 2 ? box.max.y : box.min.y,
+            i & 4 ? box.max.z : box.min.z,
+          )
+          .sub(center);
+        const extent = Math.max(
+          Math.abs(offset.dot(right)) / camera.aspect,
+          Math.abs(offset.dot(up)),
+        );
+        distance = Math.max(
+          distance,
+          offset.dot(direction) + (padding * extent) / tangent + camera.near,
+        );
+      }
+      controls.maxDistance = Math.max(40, distance * 2);
+      controls.target.copy(center);
+      camera.position.copy(center).addScaledVector(direction, distance);
       controls.update();
+      invalidateProjection();
       dirty = true;
     };
-    // ResizeObserver can run after a frame has seen the new dimensions; invalidate the focused fit too.
     const resize = () => {
       if (!el.clientWidth || !el.clientHeight) {
         suspend();
@@ -407,14 +393,13 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       layoutKey = '';
       invalidateProjection();
       lastState = null;
-      lastIsolate = 'resize';
+      lastFit = '';
       renderer.setPixelRatio(
         Math.min(devicePixelRatio, el.clientWidth < 768 || el.clientHeight < 600 ? 1.5 : 2),
       );
       camera.aspect = el.clientWidth / el.clientHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(el.clientWidth, el.clientHeight);
-      fit(latest.current.state.view, amount);
       requestRender();
     };
     const observer = new ResizeObserver(resize);
@@ -437,7 +422,13 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     const anchors = new Map<number, {x: number; y: number} | null>();
     let labels: ReturnType<typeof createElbowLabels> | undefined;
     let labelConcepts: SceneState['labelConcepts'];
+    const setHoveredPart = (index: number) => {
+      if (index === hoveredPart.value) return;
+      hoveredPart.value = index;
+      requestRender();
+    };
     const clearHover = () => {
+      setHoveredPart(-1);
       hoverPoint = null;
       hoverDirty = false;
       hover.hidden = true;
@@ -461,18 +452,28 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     const pickMesh = (x: number, y: number) => {
       pointer.set((x / el.clientWidth) * 2 - 1, 1 - (y / el.clientHeight) * 2);
       raycaster.setFromCamera(pointer, camera);
-      let nearest = Infinity,
-        found = -1;
+      // In the full body a ray can cross many nested organs. Test bounding boxes
+      // front to back so a nearer surface can rule out every more distant mesh.
+      const candidates: {mesh: T.Mesh; index: number; entry: number}[] = [];
+      const ray = raycaster.ray;
       pickers.forEach((mesh, i) => {
         if (!mesh || !pickable(i)) return;
         worldBox.copy(bounds[i]).translate(mesh.position);
-        if (!raycaster.ray.intersectBox(worldBox, hitPoint)) return;
-        const hits = raycaster.intersectObject(mesh, false);
-        if (hits[0] && hits[0].distance < nearest) {
-          nearest = hits[0].distance;
-          found = i;
-        }
+        if (!ray.intersectBox(worldBox, hitPoint)) return;
+        const entry = worldBox.containsPoint(ray.origin) ? 0 : ray.origin.distanceTo(hitPoint);
+        candidates.push({mesh, index: i, entry});
       });
+      candidates.sort((a, b) => a.entry - b.entry);
+      let nearest = Infinity,
+        found = -1;
+      for (const {mesh, index, entry} of candidates) {
+        if (entry > nearest) break;
+        const hit = raycaster.intersectObject(mesh, false)[0];
+        if (hit && hit.distance < nearest) {
+          nearest = hit.distance;
+          found = index;
+        }
+      }
       return found;
     };
     // A name can point only to a screen position whose frontmost mesh owns that name.
@@ -519,7 +520,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
     };
     const move = (e: PointerEvent) => {
       tap.move(e.pointerId, e.clientX, e.clientY);
-      if (!ready || e.buttons || e.pointerType === 'touch' || (!labelConcepts && amount < 0.5)) {
+      if (!ready || e.buttons || e.pointerType === 'touch') {
         clearHover();
         return;
       }
@@ -534,17 +535,14 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       const rect = el.getBoundingClientRect();
       const x = hoverPoint.clientX - rect.left,
         y = hoverPoint.clientY - rect.top;
-      const index = labelConcepts
-        ? pickTarget(x, y, 12)
-        : amount > 0.45
-          ? findTarget(x, y, 12)
-          : -1;
+      const index = pickTarget(x, y, 12);
+      setHoveredPart(index);
       hover.hidden = index < 0;
       renderer.domElement.style.cursor = index < 0 ? 'grab' : 'pointer';
       if (index >= 0) {
-        hover.textContent = parts[index].name;
-        hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - 180))}px`;
-        hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - 55))}px`;
+        if (hover.textContent !== parts[index].name) hover.textContent = parts[index].name;
+        hover.style.left = `${Math.max(8, Math.min(x + 14, el.clientWidth - hover.offsetWidth - 8))}px`;
+        hover.style.top = `${Math.max(8, Math.min(y + 18, el.clientHeight - hover.offsetHeight - 8))}px`;
       }
     };
     const cancel = (e: PointerEvent) => {
@@ -589,7 +587,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       inFrame = true;
       const dt = frameClock.tick(time);
       const {state: s, visibility} = latest.current;
-      const {hasContext, focusIds, highlighted, includes} = visibility;
+      const {focusIds, highlighted, includes} = visibility;
       if (s.labelConcepts !== labelConcepts) {
         labels?.dispose();
         labelConcepts = s.labelConcepts;
@@ -618,14 +616,11 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         if (nextLayoutKey !== layoutKey) {
           invalidateProjection();
           const layout = createExplosionLayout(visibleParts, camera.aspect);
-          packingWidth = layout.width;
-          packingHeight = layout.height;
           parts.forEach((p, i) => {
             const cell = layout.cells.get(p.id);
             offsets[i] = cell ? new T.Vector3(cell.x, cell.y + 0.85, 0) : centers[i].clone();
           });
           layoutKey = nextLayoutKey;
-          if (amount > 0.05 && !isolated) fit(s.view, Math.max(0, (amount - 0.3) / 0.7));
         }
 
         let highlightedCount = 0,
@@ -674,10 +669,15 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         batches.forEach(({mesh, indices}) => {
           mesh.visible = indices.some((i) => data[i * 4 + 3] > 0.5);
         });
-        selectionAccent.value.set(HIGHLIGHTS[s.highlight ?? 'cyan']);
-        selectionDisplayAccent.value.copy(selectionAccent.value).convertLinearToSRGB();
+        selectionAccent.value.set(HIGHLIGHTS[s.highlight ?? DEFAULT_HIGHLIGHT]);
         selectionActive.value = highlightedCount ? 1 : 0;
         hasSolid = visibleParts.some((p) => p.system !== 'integumentary');
+        const skin = mats.get('integumentary')!;
+        // Skin is a faint shell around internal anatomy, and a solid study surface by itself.
+        skin.needsUpdate = skin.transparent !== hasSolid;
+        skin.transparent = hasSolid;
+        skin.depthWrite = !hasSolid;
+        skin.opacity = hasSolid ? 0.1 : 1;
         if (moving) invalidateProjection();
         el.dataset.highlightedParts = String(highlightedCount);
         el.dataset.visibleParts = String(visibleCount);
@@ -687,165 +687,23 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         lastExtent = amount;
         dirty = true;
       }
-      if (s.view !== lastView || s.reset !== lastReset) {
-        fit(s.view, amount);
-        lastView = s.view;
-        lastReset = s.reset;
-      }
-      if (moving && !isolated)
-        fit(amount > 0.5 ? 'front' : s.view, Math.max(0, (amount - 0.3) / 0.7));
-      const isolateKey = focusIds
-        ? (hasContext ? 'context:' : s.isolate ? 'selection:' : 'region:') +
-          focusIds.join(',') +
-          ':' +
-          s.view +
-          ':' +
-          s.reset +
-          ':' +
-          s.inspectorOpen +
-          ':' +
-          el.clientWidth +
-          ':' +
-          el.clientHeight
-        : '';
-      if (isolateKey !== lastIsolate || (isolated && moving)) {
-        // View offsets can change without moving the orbit camera.
-        invalidateProjection();
-        if (focusIds) {
-          const box = new T.Box3();
-          parts.forEach((p, i) => {
-            if (includes(p))
-              box.union(
-                bounds[i]
-                  .clone()
-                  .translate(new T.Vector3(data[i * 4], data[i * 4 + 1], data[i * 4 + 2])),
-              );
-          });
-          if (!box.isEmpty()) {
-            const center = box.getCenter(new T.Vector3()),
-              size = box.getSize(new T.Vector3());
-            const w = el.clientWidth,
-              h = el.clientHeight,
-              mobile = w < 768,
-              landscape = w > h && h <= 600;
-            const compactStudy =
-                (mobile || landscape) &&
-                h <= 600 &&
-                s.inspectorOpen &&
-                !!el.closest('.course-mode'),
-              gap = compactStudy ? 8 : 16;
-            let left = 20,
-              right = w - 20,
-              top = mobile ? 175 : 110,
-              bottom = h - 170;
-            if (s.inspectorOpen) {
-              if (landscape) {
-                if (compactStudy) {
-                  const sheet = document.querySelector('.course-detail')?.getBoundingClientRect(),
-                    header = document.querySelector('.identity')?.getBoundingClientRect(),
-                    dock = document.querySelector('.course-dock')?.getBoundingClientRect();
-                  right = (sheet?.left ?? w - 327) - gap;
-                  top = (header?.bottom ?? 92) + gap;
-                  bottom = (dock?.top ?? h - 117) - gap;
-                } else {
-                  right = w - 335;
-                  top = 100;
-                  bottom = h - 125;
-                }
-              } else if (mobile) {
-                const sheet = document.querySelector('.detail-sheet')?.getBoundingClientRect(),
-                  header = document.querySelector('.identity')?.getBoundingClientRect(),
-                  cameraBar = document.querySelector('.view-controls')?.getBoundingClientRect();
-                top = (header?.bottom ?? 94) + gap;
-                bottom = Math.min(sheet?.top ?? h * 0.58 - 139, cameraBar?.top ?? h) - gap;
-              } else {
-                right = w - 370;
-                const coursePanel = document
-                  .querySelector('.course-panel')
-                  ?.getBoundingClientRect();
-                left =
-                  w > 1100 ? Math.max(285, coursePanel?.width ? coursePanel.right + 20 : 0) : 25;
-              }
-            }
-            if (mobile || landscape) {
-              const modes = document.querySelector('.mode-switch')?.getBoundingClientRect();
-              if (modes) top = Math.max(top, modes.bottom + gap);
-            }
-            const availableWidth = Math.max(150, right - left),
-              availableHeight = Math.max(40, bottom - top),
-              tangent = Math.tan(T.MathUtils.degToRad(camera.fov / 2)),
-              direction = viewDirection(s.view).normalize();
-            camera.setViewOffset(
-              w,
-              h,
-              w / 2 - (left + right) / 2,
-              h / 2 - (top + bottom) / 2,
-              w,
-              h,
-            );
-            let distance = Math.max(
-              0.07,
-              (Math.max(
-                (size.y * h) / availableHeight,
-                (size.x * w) / availableWidth / camera.aspect,
-                size.z,
-              ) /
-                (2 * tangent)) *
-                1.35,
-            );
-            if (compactStudy) {
-              // Fit every source-bound corner into the compact stage, including depth and oblique views.
-              const rightAxis = new T.Vector3().crossVectors(camera.up, direction).normalize(),
-                upAxis = new T.Vector3().crossVectors(direction, rightAxis),
-                corner = new T.Vector3();
-              distance = 0.07;
-              for (let i = 0; i < 8; i++) {
-                corner.set(
-                  ((i & 1 ? 1 : -1) * size.x) / 2,
-                  ((i & 2 ? 1 : -1) * size.y) / 2,
-                  ((i & 4 ? 1 : -1) * size.z) / 2,
-                );
-                distance = Math.max(
-                  distance,
-                  corner.dot(direction) +
-                    (Math.max(
-                      (Math.abs(corner.dot(rightAxis)) * w) / availableWidth / camera.aspect,
-                      (Math.abs(corner.dot(upAxis)) * h) / availableHeight,
-                    ) /
-                      tangent) *
-                      1.1,
-                );
-              }
-            }
-            controls.maxDistance = Math.max(40, distance * 2);
-            controls.target.copy(center);
-            camera.position.copy(center).addScaledVector(direction, distance);
-            controls.update();
-            dirty = true;
-          }
-        } else if (lastIsolate) {
-          camera.clearViewOffset();
-          fit(s.view, amount);
-        }
-        lastIsolate = isolateKey;
+      const fitKey = [s.view, s.reset, focusIds?.join(','), el.clientWidth, el.clientHeight].join(
+        ':',
+      );
+      if (fitKey !== lastFit || moving) {
+        fit(!isolated && amount > 0.5 ? 'front' : s.view);
+        lastFit = fitKey;
       }
       controls.enableRotate = amount < 0.8;
       controls.mouseButtons.LEFT = amount < 0.8 ? T.MOUSE.ROTATE : T.MOUSE.PAN;
       controls.touches.ONE = amount < 0.8 ? T.TOUCH.ROTATE : T.TOUCH.PAN;
-      ground.visible =
-        platform.visible =
-        ring.visible =
-        innerRing.visible =
-          amount < 0.5 && !isolated;
       markers.visible = amount > 0.75;
       controls.autoRotate = s.rotate && amount < 0.4;
       controls.autoRotateSpeed = 0.65;
       const cameraMoving = updateVisibleControls(controls, dt);
       if (controls.autoRotate) dirty = true;
       if (dirty) {
-        el.dataset.autoRotate = String(controls.autoRotate);
-        renderer.render(scene, camera);
-        gpu.submitted();
+        camera.updateMatrixWorld();
         targets = [];
         if (amount > 0.45) {
           parts.forEach((p, i) => {
@@ -885,12 +743,17 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
             });
           });
         }
+      }
+      updateHover();
+      if (dirty) {
+        el.dataset.autoRotate = String(controls.autoRotate);
+        renderer.render(scene, camera);
+        gpu.submitted();
         dirty = false;
       }
 
       if (labels && labelsDirty) labels.update(highlighted, labelAnchor);
       labelsDirty = false;
-      updateHover();
       lastState = s;
       inFrame = false;
       if (Math.abs(amount - s.explode) > 0.0001 || controls.autoRotate || cameraMoving)

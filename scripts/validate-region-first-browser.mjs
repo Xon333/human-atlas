@@ -319,8 +319,66 @@ export async function checkRegionFirst({
       ]);
       await page.getByRole('heading', {name: 'Choose a region', exact: true}).waitFor({timeout});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor({timeout});
+      assert.equal(await page.title(), 'Lamina');
+      const brand = page.locator('.chooser-header .atlas-brand');
+      assert.equal((await brand.textContent()).trim(), 'Lamina');
+      assert.equal(await brand.locator('svg path').count(), 3);
+      const markBackground = () =>
+        brand.locator('.brand-mark').evaluate((mark) => getComputedStyle(mark).backgroundColor);
+      assert.equal(await markBackground(), 'rgb(35, 51, 55)');
       await noScene('Cold blank chooser');
+      await state('meta[name=theme-color]', 'content', '#182326');
+      await page.getByRole('button', {name: 'Switch to light mode'}).waitFor();
+      await screenshot('chooser-dark-desktop');
+      await page.setViewportSize({width: 390, height: 844});
+      await page.getByRole('link', {name: 'Hand', exact: true}).waitFor();
+      await screenshot('chooser-dark-mobile');
+      await page.getByRole('button', {name: 'Switch to light mode'}).click();
+      await state('meta[name=theme-color]', 'content', '#f7f5ef');
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.getByRole('button', {name: 'Switch to dark mode'}).waitFor();
+      assert.equal(await markBackground(), 'rgb(234, 230, 220)');
+      await screenshot('chooser-light-mobile');
+      const homeLayout = () =>
+        page
+          .locator('.region-home')
+          .evaluate((home) => [home.scrollHeight, home.querySelector('footer').offsetTop]);
+      const closedLayout = await homeLayout();
+      const jointMenu = page.locator('.chooser-regions details').first();
+      await jointMenu.locator('summary').click();
+      await jointMenu.getByRole('link', {name: 'Elbow', exact: true}).waitFor();
+      assert.deepEqual(
+        await homeLayout(),
+        closedLayout,
+        'Opening a joint menu keeps the home layout',
+      );
+      const lowerMenu = page.locator('.chooser-regions details').last();
+      await lowerMenu.locator('summary').click();
+      assert.deepEqual(
+        await homeLayout(),
+        closedLayout,
+        'Opening both menus keeps the home layout',
+      );
+      await lowerMenu.locator('summary').click();
+      await jointMenu.evaluate((menu) => menu.scrollIntoView({block: 'center'}));
+      const jointRows = await page
+        .locator('.chooser-regions details > summary')
+        .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+      assert.equal(jointRows[0], jointRows[1], 'Opening one menu keeps both triggers aligned');
+      await screenshot('chooser-joints-mobile');
+      await jointMenu.locator('summary').click();
+      await page.getByRole('button', {name: 'Sources & credits'}).click();
+      await page.getByText('Lamina uses the BodyParts3D adult male reference model.').waitFor();
+      await page.getByRole('link', {name: 'CC BY 4.0 license'}).waitFor();
+      assert.equal(
+        await page.getByRole('link', {name: 'CC BY 4.0 license'}).getAttribute('href'),
+        'https://creativecommons.org/licenses/by/4.0/',
+      );
+      await screenshot('credits-mobile');
+      await page.keyboard.press('Escape');
+      await page.setViewportSize(desktopViewport);
       await screenshot('chooser-desktop');
+      await noScene('Chooser across themes and credits');
       record('Cold blank chooser has no canvas, lazy scene module or geometry');
 
       const catalogue = await page.request.get(new URL('/models/atlas.json', home).href);
@@ -361,14 +419,26 @@ export async function checkRegionFirst({
       await state('main', 'data-region', 'hand');
       await ready();
       await checkAssembly();
+      await page.waitForFunction(() => document.title === 'Hand · Lamina');
       const handBoth = await live('Hand');
       record('Hand opens from chooser UI as an unselected assembly', handBoth);
 
       phase = 'hand-side';
-      await page
-        .locator('.bottom-dock')
-        .getByRole('combobox', {name: 'Body side'})
-        .selectOption('right');
+      const workspace = page.locator('.workspace-nav');
+      const structures = workspace.getByRole('button', {name: 'Structures', exact: true});
+      assert.equal(await structures.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        await workspace.getByRole('button').nth(1).getAttribute('aria-label'),
+        'Structures',
+      );
+      const sides = page.getByRole('group', {name: 'Body side'});
+      const left = sides.getByRole('button', {name: 'Left side'});
+      const right = sides.getByRole('button', {name: 'Right side'});
+      assert.equal(await left.getAttribute('aria-pressed'), 'true');
+      assert.equal(await right.getAttribute('aria-pressed'), 'true');
+      await left.click();
+      assert.equal(await left.getAttribute('aria-pressed'), 'false');
+      assert.equal(await right.getAttribute('aria-pressed'), 'true');
       await page.waitForFunction(
         () => new URLSearchParams(location.hash.slice(1)).get('side') === 'right',
         null,
@@ -389,7 +459,7 @@ export async function checkRegionFirst({
       );
 
       phase = 'scaphoid';
-      await page.locator('.bottom-dock .dock-current').click();
+      await page.getByRole('button', {name: 'Structures', exact: true}).click();
       const scaphoidPart = atlas.parts.find(
         (part) => /scaphoid/i.test(part.name) && expected().scopeElements.includes(part.id),
       );
@@ -406,6 +476,22 @@ export async function checkRegionFirst({
         'Contextual highlight preserves renderer and GL owner',
       );
       await screenshot('hand-scaphoid-context');
+      const scaphoidCard = page.locator('.structure-study-card');
+      await scaphoidCard.getByRole('button', {name: 'Save to study set', exact: true}).click();
+      await page.getByRole('button', {name: 'Study set', exact: true}).click();
+      await screenshot('saved-study-set');
+      await page.locator('.study-set-open').filter({hasText: scaphoidPart.name}).click();
+      await state('main', 'data-active-structure', scaphoidPart.conceptId);
+      await scaphoidCard
+        .getByRole('button', {name: 'Remove from study set', exact: true})
+        .waitFor();
+      await scaphoidCard.getByRole('button', {name: 'Copy a link to this selection'}).click();
+      const address = scaphoidCard.getByRole('textbox', {name: 'Copy this address'});
+      if (await address.isVisible()) assert.equal(await address.inputValue(), page.url());
+      else await scaphoidCard.getByText('Link copied.', {exact: true}).waitFor();
+      await scaphoidCard.getByRole('button', {name: 'Remove from study set', exact: true}).click();
+      await scaphoidCard.getByRole('button', {name: 'Save to study set', exact: true}).waitFor();
+      record('Saved mesh reopens from Study set and the card copies its current scene link');
       record('Scaphoid highlights within its assembly with a stable owner', {
         mesh: scaphoidPart.id,
         visibleParts: visible,
@@ -413,7 +499,7 @@ export async function checkRegionFirst({
       });
 
       await page
-        .locator('.region-detail')
+        .locator('.structure-study-card')
         .getByRole('button', {name: 'Isolate', exact: true})
         .click();
       await state('main', 'data-isolate', true);
@@ -424,8 +510,8 @@ export async function checkRegionFirst({
         'Isolation keeps the same geometry owner',
       );
       await page
-        .locator('.region-detail')
-        .getByRole('button', {name: 'Show assembly', exact: true})
+        .locator('.structure-study-card')
+        .getByRole('button', {name: 'Show context', exact: true})
         .click();
       await state('main', 'data-isolate', false);
       await state('.scene', 'data-visible-parts', visible);
@@ -453,7 +539,12 @@ export async function checkRegionFirst({
       // Search/inspection closes via Escape; region navigation remains real UI.
       await page.keyboard.press('Escape');
       await page.getByRole('button', {name: 'Regions', exact: true}).click();
+      assert.equal(
+        await page.locator('.region-panel').getByRole('button').first().textContent(),
+        'Hand',
+      );
       await page.locator('.region-panel').getByText('Lower limb', {exact: true}).click();
+      await screenshot('regions-desktop');
       await page.locator('.region-panel').getByRole('button', {name: 'Foot', exact: true}).click();
       await state('main', 'data-region', 'foot');
       await ready();
@@ -466,7 +557,7 @@ export async function checkRegionFirst({
 
       phase = 'narrow';
       await page.setViewportSize({width: 390, height: 844});
-      await page.locator('.bottom-dock .dock-current').click();
+      await page.getByRole('button', {name: 'Structures', exact: true}).click();
       await page.locator('.region-detail').waitFor({state: 'visible', timeout});
       // Wait for the renderer's resize, then record geometry/layout without pixel thresholds.
       await page.waitForFunction(
@@ -501,14 +592,46 @@ export async function checkRegionFirst({
 
       phase = 'return-home';
       await page.keyboard.press('Escape');
-      await page.getByRole('button', {name: 'Human Atlas 3D', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       assert.equal(await page.locator('canvas').count(), 0);
       await retired(foot, 'Return home disposes Foot');
       await page.setViewportSize(desktopViewport);
 
+      phase = 'thorax-plate';
+      await page.getByRole('link', {name: /Left second rib.*Study the thorax/}).click();
+      await ready();
+      await state('main', 'data-active-structure', 'FMA8012');
+      assert.equal(route().meshId, 'FJ3229');
+      await page
+        .locator('.structure-study-card')
+        .getByText(/sternal angle/)
+        .waitFor();
+      await screenshot('thorax-second-rib');
+      const thorax = await live('Thorax plate');
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
+      await state('main', 'data-mode', 'chooser');
+      await retired(thorax, 'Returning home releases the illustrated thorax');
+
+      phase = 'body-surface';
+      await page.getByRole('link', {name: 'Body surface', exact: true}).click();
+      await ready();
+      const surfaceOwner = await live('Body surface');
+      assert.equal(
+        await page.getByRole('combobox', {name: 'Region layers'}).count(),
+        0,
+        'Body surface offers only its available anatomy',
+      );
+      await page.getByRole('button', {name: 'Skin', exact: true}).click();
+      await state('.scene', 'data-highlighted-parts', 1);
+      await page.getByRole('heading', {name: 'Skin', exact: true}).waitFor();
+      await screenshot('body-surface-selected');
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
+      await state('main', 'data-mode', 'chooser');
+      await retired(surfaceOwner, 'Returning home releases the surface view');
+
       phase = 'explorer';
-      await page.getByRole('link', {name: 'Open explorer', exact: true}).click();
+      await page.getByRole('link', {name: 'Full Body Explorer', exact: true}).click();
       await state('main', 'data-mode', 'explorer');
       await ready();
       await state('.scene', 'data-geometry-parts', 2234);
@@ -519,8 +642,47 @@ export async function checkRegionFirst({
         'Explicit Full Body Explorer retains all 2,234 geometry parts and picker owners',
         explorer,
       );
+      await page.getByRole('button', {name: 'Search', exact: true}).click();
+      const explorerSearch = page.getByRole('combobox', {
+        name: 'Search named anatomical structures',
+      });
+      await explorerSearch.fill('FMA13303');
+      await page.getByRole('option').filter({hasText: 'FMA13303'}).click();
+      await state('main', 'data-active-structure', 'FMA13303');
+      await page
+        .locator('.structure-study-card')
+        .getByRole('heading', {name: 'humerus', exact: true})
+        .waitFor();
+      assert.equal(route().mode, 'explorer');
+      assert.deepEqual(await live('Explorer selection'), explorer);
+      await page.getByRole('button', {name: 'Display settings'}).click();
+      const azure = page.getByRole('button', {name: 'Azure', exact: true});
+      assert.equal(await azure.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        await azure.locator('i').evaluate((swatch) => getComputedStyle(swatch).backgroundColor),
+        'rgb(28, 138, 209)',
+      );
+      await page.getByRole('button', {name: 'Carmine', exact: true}).click();
+      assert.equal(await azure.getAttribute('aria-pressed'), 'false');
+      await screenshot('display-settings-desktop');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', {name: 'Study card', exact: true}).click();
+      await page.getByRole('button', {name: 'Switch to dark mode'}).click();
+      await screenshot('full-body-explorer-dark');
+      await page.setViewportSize({width: 390, height: 844});
+      await screenshot('full-body-explorer-dark-mobile');
+      await page.getByRole('button', {name: 'Switch to light mode'}).click();
+      await screenshot('full-body-explorer-light-mobile');
+      await page.setViewportSize(desktopViewport);
+      await page.getByRole('button', {name: 'Isolate', exact: true}).click();
+      await state('.scene', 'data-visible-parts', 2);
+      await screenshot('humerus-isolated');
+      await page.getByRole('button', {name: 'Show context', exact: true}).click();
+      record(
+        'Full Explorer search opens the humerus card and display settings preserve geometry ownership',
+      );
       phase = 'explorer-home';
-      await page.getByRole('button', {name: 'Human Atlas 3D', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       assert.equal(await page.locator('canvas').count(), 0);
       await retired(explorer, 'Return home disposes Full Body Explorer');
@@ -539,11 +701,12 @@ export async function checkRegionFirst({
       await ready();
       const elbow = await live('Right elbow');
       const elbowScope = expected().scopeElements.length;
-      await page.locator('.bottom-dock .dock-current').click();
+      await page.getByRole('button', {name: 'Structures', exact: true}).click();
       const inspector = page.locator('.region-detail');
       const row = inspector.locator('[data-mesh="FJ1486"]');
       const muscleLabel = page.locator('.anatomy-label[data-mesh="FJ1486"]');
-      const clear = inspector.getByRole('button', {name: 'Clear highlight'});
+      const card = page.locator('.structure-study-card');
+      const clear = card.getByRole('button', {name: 'Clear selection'});
       const muscleAnchor = () =>
         muscleLabel.evaluate((button) => {
           const box = button.getBoundingClientRect();
@@ -559,7 +722,9 @@ export async function checkRegionFirst({
         assert.equal(route().view, 'right-side');
         await state('.scene', 'data-highlighted-parts', 1);
         await state('.scene', 'data-visible-parts', elbowScope);
+        await page.getByRole('button', {name: 'Structures', exact: true}).click();
         assert.equal(await row.getAttribute('aria-pressed'), 'true');
+        await page.getByRole('button', {name: 'Study card', exact: true}).click();
         assert.deepEqual(await live('Brachialis in context'), elbow);
       };
       for (const [width, height] of [
@@ -568,14 +733,18 @@ export async function checkRegionFirst({
       ]) {
         await page.setViewportSize({width, height});
         await assertTarget();
+        assert.equal(
+          await card.getByRole('link', {name: 'TeachMeAnatomy'}).getAttribute('href'),
+          'https://teachmeanatomy.info/upper-limb/muscles/upper-arm/',
+        );
         await muscleLabel.waitFor({state: 'visible', timeout});
-        await inspector.evaluate(async (panel) => {
+        await card.evaluate(async (panel) => {
           await Promise.all(panel.getAnimations().map((animation) => animation.finished));
         });
         await page.waitForFunction(
           () => {
             const elements = [...document.querySelectorAll('.anatomy-label')];
-            const bounds = document.querySelector('.region-detail').getBoundingClientRect();
+            const bounds = document.querySelector('.study-workspace').getBoundingClientRect();
             if (
               bounds.left < 0 ||
               bounds.right > innerWidth ||
@@ -620,6 +789,9 @@ export async function checkRegionFirst({
         await page.mouse.move(1, 1);
         await tooltip.waitFor({state: 'hidden', timeout});
         await screenshot(`elbow-inspector-${width}x${height}`);
+        await page.getByRole('button', {name: 'Switch to dark mode'}).click();
+        await screenshot(`elbow-dark-${width}x${height}`);
+        await page.getByRole('button', {name: 'Switch to light mode'}).click();
       }
       await clear.click();
       await muscleLabel.click();
@@ -631,8 +803,8 @@ export async function checkRegionFirst({
       await clear.click();
       await muscleLabel.focus();
       await page.keyboard.press('Enter');
-      await assertTarget();
       assert.equal(await muscleLabel.evaluate((button) => button === document.activeElement), true);
+      await assertTarget();
 
       await clear.click();
       await state('.anatomy-label[data-mesh="FJ1486"]', 'aria-pressed', false);
@@ -643,10 +815,10 @@ export async function checkRegionFirst({
       await state('main', 'data-selected-count', 0);
       await page.mouse.click(anchor.x, anchor.y);
       await assertTarget();
-      await inspector.getByRole('button', {name: 'Isolate', exact: true}).click();
+      await card.getByRole('button', {name: 'Isolate', exact: true}).click();
       await state('.scene', 'data-visible-parts', 1);
       assert.equal(await page.locator('.anatomy-label:visible').count(), 1);
-      await inspector.getByRole('button', {name: 'Show assembly', exact: true}).click();
+      await card.getByRole('button', {name: 'Show context', exact: true}).click();
       await state('.scene', 'data-visible-parts', elbowScope);
       await page.mouse.move(anchor.x, anchor.y);
       await page.mouse.move(1, 1);
@@ -656,7 +828,7 @@ export async function checkRegionFirst({
         {mesh: 'FJ1486', structure: 'FMA37667', visibleParts: elbowScope},
       );
       await page.keyboard.press('Escape');
-      await page.getByRole('button', {name: 'Human Atlas 3D', exact: true}).click();
+      await page.getByRole('button', {name: 'Lamina home', exact: true}).click();
       await state('main', 'data-mode', 'chooser');
       await retired(elbow, 'Return home releases elbow labels and geometry');
       assert.equal(await page.locator('.anatomy-label').count(), 0);
@@ -751,7 +923,7 @@ export async function checkRegionFirst({
           {scopeParts: scope.size, chunks: expectedPaths, ...courseOwner},
         );
 
-        await page.locator('.bottom-dock .dock-current').click();
+        await page.getByRole('button', {name: 'Strukture', exact: true}).click();
         await page.locator('.source-disclosure summary').click();
         const expectedHrefs = selection.noteBindingIds.flatMap((id) => {
           const binding = course.noteBindings[id];
@@ -794,7 +966,7 @@ export async function checkRegionFirst({
         });
         phase = 'course-home';
         await page.keyboard.press('Escape');
-        await page.getByRole('button', {name: 'Human Atlas 3D', exact: true}).click();
+        await page.getByRole('button', {name: 'Lamina, začetna stran', exact: true}).click();
         await state('main', 'data-mode', 'chooser');
         await retired(courseOwner, 'Return home disposes direct course assembly');
       }

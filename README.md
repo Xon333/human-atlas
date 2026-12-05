@@ -4,20 +4,21 @@ Study anatomy by region with React and Three.js. Human Atlas retains **2,234 ind
 
 [Run locally](#run-locally) · [Explore the atlas](#explore)
 
-The opening region chooser does not start WebGL or load geometry. Choose an anatomical assembly, follow a direct study link, or explicitly open Full Body Explorer. The interface is dark from first paint.
+The opening region chooser does not start WebGL or load geometry. Choose an anatomical assembly, follow a direct study link, or explicitly open Full Body Explorer. The atlas opens in light mode. The theme control remembers your choice on this device.
 
 ## Explore
 
 - Explore permanent regions, either side, or composite limb and joint views.
-- Select a structure in its assembly with a contrasting amber highlight.
+- Select a structure to tint its surface while keeping the surrounding anatomy visible.
 - Orbit, zoom, switch layers, and explicitly isolate a selected structure.
 - Open Full Body Explorer for system controls and exploded anatomy.
 - Search anatomical names and source identifiers.
-- Use compact controls and detail panels on mobile.
+- Open a structure’s study card for its catalogue reference, related structures, and sources.
+- Use **Copy link** to share the view. Choose **Save** to keep a structure in your browser’s study set.
 
 ## UNI study mode
 
-An optional private runtime connects the atlas to SpaceO's validated anatomy course overlay. Direct study links resolve the requested region before starting 3D. Selecting a name or mesh highlights it within the surrounding anatomy, preserving the regional list and camera. Side and layer controls refine the assembly; isolation remains explicit. Each authored selection keeps its source links and terminology.
+An optional private runtime connects the atlas to SpaceO's validated anatomy course overlay. Direct study links resolve the requested region before starting 3D. Selecting a name or mesh highlights it within the surrounding anatomy and opens its study card. The Structures tab returns to the regional list. Side and layer controls refine the assembly; isolation remains explicit. Each authored selection keeps its source links and terminology.
 
 The regional list preserves authored Slovenian/Latin/English terms and their learning order, then includes additional source-named meshes for context. Those additional meshes do not acquire teaching labels, evidence or exam requirements. A region's navigation label can describe the whole anatomical area while the original teaching-selection label and sources remain available in its disclosure. Existing taught-structure links also recover their authored region.
 
@@ -52,13 +53,13 @@ Course checks cover catalogue-byte identity, authored versus regional mesh membe
 
 `npm run test:browser` runs the representative [region-first browser checker](scripts/validate-region-first-browser.mjs) using an externally installed Playwright/Chromium; it adds no dependency. Set `PLAYWRIGHT_MODULE` to the installed module and `CHROMIUM_EXECUTABLE` when needed. `ATLAS_TEST_URL` targets an existing app; otherwise the checker serves the existing `dist/` through the private runtime on an ephemeral loopback port. The direct launcher keeps Chromium sandboxing enabled. Reports and screenshots stay under ignored `.private-course/region-first-browser/`, or `ATLAS_TEST_OUTPUT`.
 
-The single pass checks a cold chooser without canvas, scene module or geometry; Hand and side navigation; contextual scaphoid highlighting with a stable renderer; explicit isolate/restore and rotation; Foot navigation and actual GL buffer deletion/context loss; explicit Full Body Explorer with 2,234 meshes; return-home disposal; and a 390 × 844 document without horizontal overflow. It also checks the right brachialis through its label, list row, keyboard and canvas, and captures the open elbow inspector at 1440 × 1000 and 390 × 844. When `/api/course` supplies a course, it also checks a fresh direct assembly route before renderer initialization, exact scope-referenced chunk requests and source hrefs. `ATLAS_TEST_REQUIRE_COURSE=1` requires that private route; `ATLAS_TEST_SOURCE_HEAD=1` additionally checks bound HTTP sources without opening native note links. Parents can import `checkRegionFirst({page, base, output, sourceHead, requireCourse})` to use their existing browser page.
+The single pass checks a cold chooser without canvas, scene module or geometry; Hand and side navigation; contextual scaphoid highlighting with a stable renderer; explicit isolate/restore and rotation; Foot navigation and actual GL buffer deletion/context loss; explicit Full Body Explorer with 2,234 meshes; return-home disposal; and a 390 × 844 document without horizontal overflow. It also checks the right brachialis through its label, list row, keyboard and canvas, and captures its study card in light and dark themes at 1440 × 1000 and 390 × 844. It checks study-set recall, copied links, source credits and Full Explorer search. When `/api/course` supplies a course, it also checks a fresh direct assembly route before renderer initialization, exact scope-referenced chunk requests and source hrefs. `ATLAS_TEST_REQUIRE_COURSE=1` requires that private route; `ATLAS_TEST_SOURCE_HEAD=1` additionally checks bound HTTP sources without opening native note links. Parents can import `checkRegionFirst({page, base, output, sourceHead, requireCourse})` to use their existing browser page.
 
 `npm run test:browser:legacy` preserves the [historical browser driver](scripts/validate-browser.mjs), whose root-renderer and label assumptions predate the region chooser. Its original `ATLAS_TEST_SCOPE=all|dark|region|resource` suites document earlier interaction, theme, regional and resource checks; they are not the current default acceptance pass. The separate historical memory driver remains source for a future explicit measurement request; scripted comparisons are cancelled and are not a merge gate. The current checker verifies explicit ownership cleanup and makes no total-memory, FPS or battery claims.
 
 ## Anatomy data
 
-The current viewer uses **BodyParts3D 4.0**, an adult male reference anatomy, licensed **CC BY 4.0**. It does not represent every human structure or variation. Individual source meshes are distinct from named concepts, which may group multiple meshes. Descriptions distinguish general system context from individual organ explanations.
+The current viewer uses **BodyParts3D 4.0**, an adult male reference anatomy, licensed **CC BY 4.0**. It does not represent every human structure or variation. Individual source meshes are distinct from named concepts, which may group multiple meshes. Study cards name the source of each teaching note. Other structures show their catalogue groups and atlas regions.
 
 The accepted simplified geometry contains 2,288,268 triangles; this regional implementation preserves its exact vertex, normal and index bytes. The full catalogue downloads approximately 34 MB of compressed geometry. Regions load only their referenced partitions. Full credits, source links, and adaptation details are in [ATTRIBUTION.md](public/ATTRIBUTION.md).
 

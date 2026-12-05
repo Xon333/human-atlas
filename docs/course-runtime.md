@@ -32,7 +32,7 @@ Unknown groups, altered unions and regions omitting authored targets fail consum
 
 The original flexor-pollicis-brevis meshes `FJ1469` and `FJ1469M` have side names that conflict with their vertex positions relative to the hand bones. Single-side regions omit only this verified conflicting pair. Both-side regions and the full explorer retain their exact source names, IDs, memberships and geometry. A link or search selection without an explicit side opens both sides for either target; an explicitly incompatible single-side link fails visibly. The existing source disclosure and selected-target status identify the limitation. No hemisphere rule is applied to unrelated anatomy.
 
-The inspector keeps authored terms first, followed by other meshes in the visible region under their source names. Only authored terms receive the course marker and teaching metadata. Selecting a term or mesh updates the existing highlight texture and preserves surrounding anatomy; within an unchanged open region it preserves the camera. Opening or closing the inspector and resizing the pane refit the region to the available space. `isolate=1` is an explicit alternative, and selecting another structure returns to the regional view.
+The inspector keeps authored terms first, followed by other meshes in the visible region under their source names. Only authored terms receive the course marker and teaching metadata. Selecting a term or mesh updates the existing highlight texture and preserves surrounding anatomy; within an unchanged open region it preserves the camera. The study card and structure list share one panel. Resizing the model area fits the region to the available space. `isolate=1` is an explicit alternative, and selecting another structure returns to the regional view.
 
 Regional context and unmapped-objective context remain separate. An unmapped objective always has zero selected meshes, even when its surrounding region is visible.
 
@@ -90,13 +90,13 @@ Hashes work with the existing static entry point and do not require a new router
 
 A course link without `view` opens anteriorly, or from above when its entire context belongs to the catalogue foot region. Explicit saved views take precedence. Oblique remains available. This uses public catalogue membership and requires no producer schema, catalogue pin, or authored selection changes.
 
-Selection defaults to cyan, with magenta and lime controls. The renderer applies the saturated selected colour after tone mapping, retaining surface shading and normal occlusion. Surrounding anatomy stays visible. Colour changes reuse the scene and camera; the colour is a session preference and is not encoded in study links.
+Selection defaults to teal. Carmine and amber are also available. The renderer tints the material before lighting, so curved surfaces keep their highlights and shadows. Surrounding anatomy stays visible. Changing colour keeps the same scene and camera. Study links use the current session’s colour.
 
 Omitting isolation keeps a selected structure in context. A side-specific target can supply its side when the link omits one; otherwise the region default applies. A target hidden by an omitted default layer can widen that layer to `all`. An explicitly contradictory side or layer is rejected.
 
 Legacy course links without `selection` remain valid for authored course targets and recover an authored containing selection. Membership in a region alone does not authorize a non-taught legacy link: additional source structures must name the region explicitly, and the complete target must belong to it. Explorer links remain independent of the course.
 
-Invalid, conflicting or outdated targets show a bounded error and clear the selection; they never silently select nearby anatomy. Back/Forward and reload restore the target, side, layer and explicit isolation state. The link button includes a selectable-address fallback when browser clipboard access is unavailable.
+Invalid, conflicting or outdated targets show a bounded error and clear the selection; they never silently select nearby anatomy. Back/Forward and reload restore the target, side, layer and explicit isolation state. The link button includes a selectable address when the browser blocks copying. The local study set stores only public FMA and FJ identifiers. Course labels, notes and bindings stay in the runtime.
 
 Use the app's link button, or print all runtime selection/objective links for the existing SpaceO owner:
 
