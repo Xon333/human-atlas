@@ -535,6 +535,12 @@ button.anatomy-label[aria-pressed='true'] {
 .search-panel [data-slot='input-group'] input:focus-visible {
   outline: none;
 }
+@media (forced-colors: active) {
+  .search-panel [data-slot='input-group']:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .search-panel input {
   height: 100%;
   padding-inline: 10px;
