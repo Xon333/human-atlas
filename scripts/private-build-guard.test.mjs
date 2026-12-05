@@ -7,6 +7,7 @@ import {
   checkPublicInputs,
   checkBundleOutput,
   privateJson,
+  approvedBuildFile,
   approvedPublicFile,
 } from './private-build-guard.mjs';
 import {createCourseFixture} from './course-fixture.mjs';
@@ -103,4 +104,25 @@ test('finished build scan allows current bundles and rejects unexpected private 
   await checkBundleOutput(dist);
   await writeFile(path.join(dist, 'assets', 'lecture-image.png'), 'private image');
   await assert.rejects(checkBundleOutput(dist), /privacy guard/);
+});
+test('Cloudflare static assets ignore manifest is allowed only at the build output root', async (t) => {
+  const root = await fixture(t);
+  const dist = path.join(root, 'dist');
+  await mkdir(dist);
+  await writeFile(path.join(dist, '.assetsignore'), '_worker.js\n');
+
+  assert.equal(approvedBuildFile('.assetsignore'), true);
+  assert.equal(approvedBuildFile('assets/.assetsignore'), false);
+  await checkBundleOutput(dist);
+
+  assert.equal(approvedPublicFile('.assetsignore'), false);
+  for (const dir of ['public', 'app']) {
+    const relative = `${dir}/.assetsignore`;
+    const target = path.join(root, relative);
+    await writeFile(target, '_worker.js\n');
+    await assert.rejects(checkPublicInputs(root), {
+      message: /^Public build privacy guard: (public|app)\/\.assetsignore:/,
+    });
+    await rm(target);
+  }
 });

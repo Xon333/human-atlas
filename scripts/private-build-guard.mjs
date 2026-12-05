@@ -130,7 +130,11 @@ export function approvedBuildFile(relative) {
   const bundledCode =
     relative === 'index.html' ||
     /^assets\/[A-Za-z0-9_.-]+\.(?:js|css|js\.map|css\.map)$/.test(relative);
-  return !unsafeName(relative) && (bundledCode || approvedPublicFile(relative));
+  // Cloudflare Workers' static assets ignore manifest.
+  return (
+    !unsafeName(relative) &&
+    (bundledCode || relative === '.assetsignore' || approvedPublicFile(relative))
+  );
 }
 export async function checkBundleOutput(distRoot) {
   await walk(distRoot, async (relative, filename) => {
