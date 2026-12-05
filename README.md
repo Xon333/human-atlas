@@ -11,7 +11,7 @@ Lamina starts in dark mode on a lightweight region chooser without initializing 
 - **Region-first loading:** Browse permanent regions, composite limb views, and joints; each region downloads only its referenced geometry partitions.
 - **Structures & contextual selection:** Regional views open on the **Structures** list. Selecting a structure tints its surface in **Azure** (switchable to **Carmine** or **Amber** in Display settings) while keeping surrounding anatomy visible.
 - **Fast filtering & isolation:** Toggle **L / R** body sides, switch anatomical **Layers**, orbit/zoom, or explicitly **Isolate** any structure.
-- **Structure study cards:** Inspect catalogue identifiers, atlas regions and groups, **OpenStax Anatomy and Physiology 2e** reference links, and model sources. Use **Copy link** to share the exact view or **Save** to build a local study set.
+- **Structure study cards:** Inspect catalogue identifiers, atlas regions and groups, **OpenStax Anatomy and Physiology 2e** reference links where available, and model sources. Use **Copy link** to share the exact view or **Save** to build a local study set.
 - **Atlas-wide search & Full Body Explorer:** Search anatomical names and catalogue IDs across the atlas, or open **Full Body Explorer** for full-body system controls and exploded views.
 
 ## UNI study mode
@@ -51,7 +51,7 @@ Course checks cover catalogue-byte identity, authored versus regional mesh membe
 
 `npm run test:browser` runs the [region-first browser checker](scripts/validate-region-first-browser.mjs) against an externally installed Playwright/Chromium without adding a package dependency. Set `PLAYWRIGHT_MODULE` and `CHROMIUM_EXECUTABLE` when needed. `ATLAS_TEST_URL` targets a running instance; otherwise the checker serves `dist/` through the private runtime on an ephemeral loopback port with Chromium sandboxing enabled. Reports and screenshots stay under ignored `.private-course/region-first-browser/` (or `ATLAS_TEST_OUTPUT`).
 
-The single pass verifies a cold chooser with no canvas or geometry; Hand and side navigation; contextual scaphoid highlighting; explicit isolate/restore and rotation; Foot navigation and GL buffer disposal/context loss; explicit Full Body Explorer with 2,234 meshes; return-home disposal; and a 390 × 844 layout with no horizontal overflow. It also checks the right brachialis through its label, list row, keyboard, and canvas; captures its study card in dark and light themes at 1440 × 1000 and 390 × 844; and verifies study-set recall, copied links, source credits, and Full Explorer search. When `/api/course` supplies a course, it additionally verifies direct assembly routes before renderer initialization, exact scope-referenced chunk requests, and source hrefs (`ATLAS_TEST_REQUIRE_COURSE=1`, `ATLAS_TEST_SOURCE_HEAD=1`). Parents can import `checkRegionFirst({page, base, output, sourceHead, requireCourse})` to reuse an existing page.
+The single pass verifies a cold chooser with no canvas or geometry; Hand and side navigation; contextual scaphoid highlighting; explicit isolate/restore and rotation; Foot navigation and GL buffer disposal/context loss; explicit Full Body Explorer with 2,234 meshes; return-home disposal; and a 390 × 844 layout with no horizontal overflow. It also checks the right brachialis through its label, list row, keyboard, and canvas; captures its study card in dark and light themes at 1440 × 1000 and 390 × 844; and verifies study-set recall, copied links, source credits, and Full Explorer search. When `/api/course` supplies a course, it additionally verifies direct assembly routes before renderer initialization, exact scope-referenced chunk requests, and source hrefs. `ATLAS_TEST_REQUIRE_COURSE=1` requires a private course runtime, and `ATLAS_TEST_SOURCE_HEAD=1` adds HTTP source checks without opening native note links. Parents can import `checkRegionFirst({page, base, output, sourceHead, requireCourse})` to reuse an existing page.
 
 `npm run test:browser:legacy` preserves the [historical browser driver](scripts/validate-browser.mjs) for reference; it is not the default acceptance pass.
 
@@ -75,7 +75,7 @@ Optional WebMCP tools expose anatomy search and inspection in compatible browser
 
 The repository includes browser-ready regional geometry. Rebuilding from upstream is optional: obtain the official BodyParts3D OBJ archive and English metadata tables, prepare the joined concepts and display-system mappings, then run:
 
-1. `scripts/convert-anatomy.py`
+1. `python3 scripts/convert-anatomy.py OBJ_DIRECTORY CONCEPT_MAP SYSTEM_MAP`
 2. `node scripts/optimize-anatomy.mjs`
 3. `node scripts/compress-models.mjs`
 4. `node --experimental-strip-types scripts/partition-anatomy.mjs`
@@ -84,10 +84,10 @@ Upstream simplification uses a 0.2% relative error limit per structure; partitio
 
 ## Deploy
 
-Lamina builds to a fully static Vite bundle in `dist/` (~92 MiB uncompressed, ~32 MiB compressed geometry, largest file 3.8 MiB) using hash routes (`#region=...`), so no server-side SPA rewrite is required:
+Lamina builds to a fully static Vite bundle in `dist/` (about 92 MiB total, including about 32 MiB of precompressed `.bin.gz` geometry; largest single file 3.8 MiB) using hash routes (`#region=...`), so no server-side SPA rewrite is required:
 
 - **Static hosts at `/` (recommended, e.g. Cloudflare Pages):** Run `npm run build` and publish `dist/`.
-- **Subpath hosts (e.g. GitHub Pages project site):** Prefix root-relative asset URLs with `import.meta.env.BASE_URL` or attach a custom domain serving at `/`.
+- **Subpath hosts (e.g. GitHub Pages project site):** Set Vite's `base` option (e.g. `base: '/lamina/'` or `'./'`) and prefix root-relative asset URLs with `import.meta.env.BASE_URL`, or attach a custom domain serving at `/`.
 
 ## License
 
