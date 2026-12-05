@@ -1,4 +1,5 @@
 import {useState} from 'react';
+import {OPENSTAX_BOOK_URL} from './structure-study-data';
 import {ArrowUpRight, BookOpen, Info, Moon, Sun} from 'lucide-react';
 import {
   Sheet,
@@ -100,6 +101,16 @@ export function CreditsButton({compact = false, sl = false}: {compact?: boolean;
           </p>
           <a href="https://doi.org/10.1093/nar/gkn613" target="_blank" rel="noreferrer">
             doi.org/10.1093/nar/gkn613 <ArrowUpRight size={15} />
+          </a>
+        </section>
+        <section>
+          <h3>Textbook reference</h3>
+          <p>
+            OpenStax, Rice University. The online edition uses the Creative Commons
+            Attribution-NonCommercial-ShareAlike 4.0 license.
+          </p>
+          <a href={OPENSTAX_BOOK_URL} target="_blank" rel="noreferrer">
+            Anatomy and Physiology 2e <ArrowUpRight size={15} />
           </a>
         </section>
         <section>

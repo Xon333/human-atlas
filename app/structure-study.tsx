@@ -22,6 +22,7 @@ import {CopySceneLink} from './copy-scene-link';
 import type {CourseConcept} from './course';
 import {hasSourceSideConflict} from './study-region';
 import {
+  OPENSTAX_BOOK_URL,
   readStudySet,
   setStudyBookmark,
   studyContext,
@@ -49,6 +50,7 @@ const copy = {
     regions: 'Atlas regions',
     members: 'Model parts',
     note: 'Note',
+    reference: 'Reference',
     systems: 'systems',
     sideConflict: 'The side in the source name differs from the mesh position.',
     empty: 'Select a structure and choose Save to add it here.',
@@ -70,6 +72,7 @@ const copy = {
     regions: 'Predeli atlasa',
     members: 'Deli modela',
     note: 'Opis',
+    reference: 'Vir',
     systems: 'sistemov',
     sideConflict: 'Oznaka strani v viru se ne ujema z lego modela.',
     empty: 'Izberi strukturo in pritisni Shrani.',
@@ -270,7 +273,15 @@ export function StructureStudyCard({
           <a href={datasetUrl} target="_blank" rel="noreferrer">
             BodyParts3D <ArrowUpRight size={11} />
           </a>
-          {context.source && (
+          <span>{labels.reference}</span>
+          <a
+            href={context.source?.label === 'OpenStax' ? context.source.href : OPENSTAX_BOOK_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            OpenStax <ArrowUpRight size={11} />
+          </a>
+          {context.source && context.source.label !== 'OpenStax' && (
             <>
               <span>{labels.note}</span>
               <a href={context.source.href} target="_blank" rel="noreferrer">

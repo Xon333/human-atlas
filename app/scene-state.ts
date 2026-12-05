@@ -1,9 +1,15 @@
 import type {Part, SystemId} from './anatomy';
 import type {View} from './camera-views';
 
-export const HIGHLIGHTS = {cyan: '#24878b', magenta: '#bd4c61', lime: '#c18432'} as const;
+export const HIGHLIGHTS = {cobalt: '#3979e3', magenta: '#bd4c61', lime: '#c18432'} as const;
+export const DEFAULT_HIGHLIGHT = 'cobalt';
+export const HIGHLIGHT_STORAGE_KEY = 'human-atlas.highlight';
+
+export function readHighlight(value: unknown): keyof typeof HIGHLIGHTS {
+  return value === 'magenta' || value === 'lime' ? value : DEFAULT_HIGHLIGHT;
+}
 export const HIGHLIGHT_LABELS = {
-  cyan: {en: 'Teal', sl: 'Modrozelena'},
+  cobalt: {en: 'Cobalt', sl: 'Kobaltna'},
   magenta: {en: 'Carmine', sl: 'Karminska'},
   lime: {en: 'Amber', sl: 'Jantarna'},
 } as const;

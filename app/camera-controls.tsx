@@ -4,7 +4,7 @@ import {Slider} from '@/components/ui/slider';
 import {cameraViewOptions, type View} from './camera-views';
 import type {Atlas} from './anatomy';
 import type {StudySide} from './study-region';
-import {HIGHLIGHTS, HIGHLIGHT_LABELS, type SceneState} from './scene-state';
+import {DEFAULT_HIGHLIGHT, HIGHLIGHTS, HIGHLIGHT_LABELS, type SceneState} from './scene-state';
 
 const cameraText = {
   en: {
@@ -125,11 +125,11 @@ export function CameraControls({
                     <button
                       type="button"
                       key={key}
-                      aria-pressed={(state.highlight ?? 'cyan') === key}
+                      aria-pressed={(state.highlight ?? DEFAULT_HIGHLIGHT) === key}
                       onClick={() => onHighlight(key)}
                     >
                       <i style={{background: HIGHLIGHTS[key]}}>
-                        {(state.highlight ?? 'cyan') === key && <Check size={12} />}
+                        {(state.highlight ?? DEFAULT_HIGHLIGHT) === key && <Check size={12} />}
                       </i>
                       {HIGHLIGHT_LABELS[key][locale]}
                     </button>

@@ -32,7 +32,15 @@ import {RegionChooser, RegionPanel, RegionInspector} from './region-ui';
 import {RegionControls} from './region-controls';
 import {defaultStudyView, type View} from './camera-views';
 import {SYSTEMS, type Concept, type SystemId} from './anatomy';
-import {DEFAULT_VISIBLE, HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
+import {
+  DEFAULT_HIGHLIGHT,
+  DEFAULT_VISIBLE,
+  HIGHLIGHTS,
+  HIGHLIGHT_STORAGE_KEY,
+  readHighlight,
+  sceneVisibility,
+  type SceneState,
+} from './scene-state';
 import {useCatalogue} from './catalogue-client';
 import {usePrivateCourse} from './course-client';
 import {matchesSearch, normalizeSearchText, searchRank} from './search';
@@ -93,7 +101,13 @@ export default function Home() {
   const catalogueState = useCatalogue();
   const catalogue = catalogueState.status === 'ready' ? catalogueState.snapshot : null;
   const atlas = catalogue?.atlas ?? null;
-  const [state, setState] = useState(initial),
+  const [state, setState] = useState(() => {
+      try {
+        return {...initial, highlight: readHighlight(localStorage.getItem(HIGHLIGHT_STORAGE_KEY))};
+      } catch {
+        return initial;
+      }
+    }),
     [progress, setProgress] = useState(0),
     [error, setError] = useState(''),
     [panel, setPanel] = useState<WorkspacePanel>('browse'),
@@ -249,7 +263,7 @@ export default function Home() {
     setLinkError(message);
     setChosen(null);
     setPanel('browse');
-    setState((s) => ({...initial, reset: s.reset + 1}));
+    setState((s) => ({...initial, highlight: s.highlight, reset: s.reset + 1}));
   }, []);
   const applyResolvedLink = useCallback(
     (resolved: ResolvedAtlasLink, preserveCurrentView = false): AtlasLink => {
@@ -491,7 +505,7 @@ export default function Home() {
       );
     } else {
       clearRoute();
-      setState((s) => ({...initial, reset: s.reset + 1}));
+      setState((s) => ({...initial, highlight: s.highlight, reset: s.reset + 1}));
       setPanel('browse');
     }
   };
@@ -602,6 +616,7 @@ export default function Home() {
       aria-label={name}
       title={title}
       onClick={() => {
+        if (panel !== id && pane.current) pane.current.scrollTop = 0;
         setPanel(id);
         setFolded(false);
       }}
@@ -632,7 +647,9 @@ export default function Home() {
   return (
     <main
       className={`studio ${courseMode ? 'course-mode' : ''} ${regional ? 'regional-mode' : ''}`}
-      style={{'--highlight': HIGHLIGHTS[state.highlight ?? 'cyan']} as React.CSSProperties}
+      style={
+        {'--highlight': HIGHLIGHTS[state.highlight ?? DEFAULT_HIGHLIGHT]} as React.CSSProperties
+      }
       data-mode={courseMode ? 'course' : publicRegion ? 'region' : 'explorer'}
       data-region={publicRegion?.id ?? ''}
       data-selected-count={state.selected.length}
@@ -752,7 +769,14 @@ export default function Home() {
             onView={changeView}
             onRotate={() => setState((s) => ({...s, rotate: !s.rotate}))}
             onReset={reset}
-            onHighlight={(highlight) => setState((s) => ({...s, highlight}))}
+            onHighlight={(highlight) => {
+              setState((s) => ({...s, highlight}));
+              try {
+                localStorage.setItem(HIGHLIGHT_STORAGE_KEY, highlight);
+              } catch {
+                /* The highlight still works for this page when storage is unavailable. */
+              }
+            }}
             onExplode={(explode) =>
               setState((s) => ({
                 ...s,

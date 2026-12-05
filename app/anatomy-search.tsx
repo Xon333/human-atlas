@@ -18,8 +18,10 @@ export default function AnatomySearch({
   onQuery: (value: string) => void;
 }) {
   return (
-    <section className="search-panel" aria-label={sl ? 'Poišči strukturo' : 'Find anatomy'}>
-      <h2 className="pane-title">{sl ? 'Poišči strukturo' : 'Find a structure'}</h2>
+    <section className="search-panel" aria-labelledby="atlas-search-title">
+      <h2 className="pane-title" id="atlas-search-title">
+        {sl ? 'Iskanje po atlasu' : 'Search the atlas'}
+      </h2>
       <Combobox<Concept>
         inline
         items={results}

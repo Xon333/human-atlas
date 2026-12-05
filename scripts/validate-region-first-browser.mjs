@@ -320,19 +320,38 @@ export async function checkRegionFirst({
       await page.getByRole('heading', {name: 'Choose a region', exact: true}).waitFor({timeout});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor({timeout});
       await noScene('Cold blank chooser');
-      await screenshot('chooser-desktop');
-      await page.getByRole('button', {name: 'Switch to dark mode'}).click();
-      await screenshot('chooser-dark-desktop');
-      await page.reload({waitUntil: 'domcontentloaded'});
+      await state('meta[name=theme-color]', 'content', '#182326');
       await page.getByRole('button', {name: 'Switch to light mode'}).waitFor();
+      await screenshot('chooser-dark-desktop');
       await page.setViewportSize({width: 390, height: 844});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor();
       await screenshot('chooser-dark-mobile');
       await page.getByRole('button', {name: 'Switch to light mode'}).click();
+      await state('meta[name=theme-color]', 'content', '#f7f5ef');
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.getByRole('button', {name: 'Switch to dark mode'}).waitFor();
       await screenshot('chooser-light-mobile');
+      const homeLayout = () =>
+        page
+          .locator('.region-home')
+          .evaluate((home) => [home.scrollHeight, home.querySelector('footer').offsetTop]);
+      const closedLayout = await homeLayout();
       const jointMenu = page.locator('.chooser-regions details').first();
       await jointMenu.locator('summary').click();
       await jointMenu.getByRole('link', {name: 'Elbow', exact: true}).waitFor();
+      assert.deepEqual(
+        await homeLayout(),
+        closedLayout,
+        'Opening a joint menu keeps the home layout',
+      );
+      const lowerMenu = page.locator('.chooser-regions details').last();
+      await lowerMenu.locator('summary').click();
+      assert.deepEqual(
+        await homeLayout(),
+        closedLayout,
+        'Opening both menus keeps the home layout',
+      );
+      await lowerMenu.locator('summary').click();
       await jointMenu.evaluate((menu) => menu.scrollIntoView({block: 'center'}));
       const jointRows = await page
         .locator('.chooser-regions details > summary')
@@ -349,6 +368,7 @@ export async function checkRegionFirst({
       await screenshot('credits-mobile');
       await page.keyboard.press('Escape');
       await page.setViewportSize(desktopViewport);
+      await screenshot('chooser-desktop');
       await noScene('Chooser across themes and credits');
       record('Cold blank chooser has no canvas, lazy scene module or geometry');
 
@@ -394,10 +414,21 @@ export async function checkRegionFirst({
       record('Hand opens from chooser UI as an unselected assembly', handBoth);
 
       phase = 'hand-side';
-      await page
-        .locator('.stage-heading')
-        .getByRole('combobox', {name: 'Body side'})
-        .selectOption('right');
+      const workspace = page.locator('.workspace-nav');
+      const structures = workspace.getByRole('button', {name: 'Structures', exact: true});
+      assert.equal(await structures.getAttribute('aria-pressed'), 'true');
+      assert.equal(
+        await workspace.getByRole('button').nth(1).getAttribute('aria-label'),
+        'Structures',
+      );
+      const sides = page.getByRole('group', {name: 'Body side'});
+      const left = sides.getByRole('button', {name: 'Left side'});
+      const right = sides.getByRole('button', {name: 'Right side'});
+      assert.equal(await left.getAttribute('aria-pressed'), 'true');
+      assert.equal(await right.getAttribute('aria-pressed'), 'true');
+      await left.click();
+      assert.equal(await left.getAttribute('aria-pressed'), 'false');
+      assert.equal(await right.getAttribute('aria-pressed'), 'true');
       await page.waitForFunction(
         () => new URLSearchParams(location.hash.slice(1)).get('side') === 'right',
         null,
@@ -498,6 +529,10 @@ export async function checkRegionFirst({
       // Search/inspection closes via Escape; region navigation remains real UI.
       await page.keyboard.press('Escape');
       await page.getByRole('button', {name: 'Regions', exact: true}).click();
+      assert.equal(
+        await page.locator('.region-panel').getByRole('button').first().textContent(),
+        'Hand',
+      );
       await page.locator('.region-panel').getByText('Lower limb', {exact: true}).click();
       await screenshot('regions-desktop');
       await page.locator('.region-panel').getByRole('button', {name: 'Foot', exact: true}).click();

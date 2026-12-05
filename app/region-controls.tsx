@@ -1,18 +1,17 @@
 import {useMemo} from 'react';
+import {Layers3} from 'lucide-react';
 import type {Atlas} from './anatomy';
 import {
   STUDY_SIDES,
   STUDY_LAYERS,
-  isStudySide,
   isStudyLayer,
   regionElements,
   type StudyFilters,
 } from './study-region';
 
 const SIDE_LABELS = {
-  right: {sl: 'Desno', en: 'Right'},
-  left: {sl: 'Levo', en: 'Left'},
-  both: {sl: 'Obe', en: 'Both'},
+  left: {sl: 'Leva stran', en: 'Left side'},
+  right: {sl: 'Desna stran', en: 'Right side'},
 };
 const LAYER_LABELS = {
   bones: {sl: 'Kosti', en: 'Bones'},
@@ -53,27 +52,27 @@ export function RegionControls({
   return (
     <div className="region-controls">
       {sides.length > 0 && (
-        <label className="region-side">
-          <span>{sl ? 'Stran' : 'Body side'}</span>
-          <select
-            aria-label={sl ? 'Stran telesa' : 'Body side'}
-            value={side}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (isStudySide(value)) onChange({side: value});
-            }}
-          >
-            {sides.map((value) => (
-              <option key={value} value={value}>
-                {SIDE_LABELS[value][locale]}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="region-side" role="group" aria-label={sl ? 'Stran telesa' : 'Body side'}>
+          {(['left', 'right'] as const).map((value) => {
+            const next = side === 'both' ? (value === 'left' ? 'right' : 'left') : 'both';
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-label={SIDE_LABELS[value][locale]}
+                aria-pressed={side === 'both' || side === value}
+                disabled={!sides.includes(next)}
+                onClick={() => onChange({side: next})}
+              >
+                {value === 'left' ? 'L' : 'R'}
+              </button>
+            );
+          })}
+        </div>
       )}
       {layers.length > 0 && (
         <label className="region-layer">
-          <span>{sl ? 'Plasti' : 'Layers'}</span>
+          <Layers3 size={15} aria-hidden="true" />
           <select
             aria-label={sl ? 'Plasti predela' : 'Region layers'}
             value={layer}

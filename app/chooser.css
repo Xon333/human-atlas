@@ -155,16 +155,16 @@
 }
 
 .plate-description i {
-  background: #24878b;
+  background: #a76b24;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px #28504a45;
+  box-shadow: inset 0 0 0 1px #55351140;
   flex: none;
 }
 
 .dark .plate-description i {
-  background: #66c8c0;
+  background: #e2ae61;
 }
 
 .plate-action {
@@ -267,9 +267,20 @@
   transform: rotate(180deg);
 }
 
+.limb-index details {
+  position: relative;
+}
+
 .limb-index details nav {
-  padding-left: 12px;
-  border-inline-start: 2px solid var(--border);
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: 100%;
+  padding-inline: 10px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  box-shadow: 0 4px 14px #0002;
 }
 
 .limb-index details nav a:last-child {

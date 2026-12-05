@@ -11,7 +11,7 @@ import {PointerTap} from './pointer-tap';
 import {CAMERA_VIEWS, type View} from './camera-views';
 import {SYSTEMS, type SystemId} from './anatomy';
 import type {SceneGeometry} from './scene-scope';
-import {HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
+import {DEFAULT_HIGHLIGHT, HIGHLIGHTS, sceneVisibility, type SceneState} from './scene-state';
 let nextOwner = 0;
 interface Props {
   geometry: SceneGeometry;
@@ -220,7 +220,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
       return best;
     };
     const selectionActive = {value: 0},
-      selectionAccent = {value: new T.Color(HIGHLIGHTS.cyan)},
+      selectionAccent = {value: new T.Color(HIGHLIGHTS[DEFAULT_HIGHLIGHT])},
       hoveredPart = {value: -1};
     const materialFor = (system: string) => {
       const m = new T.MeshStandardMaterial({
@@ -669,7 +669,7 @@ export default function SceneRenderer({geometry, state, onSelect, onProgress, on
         batches.forEach(({mesh, indices}) => {
           mesh.visible = indices.some((i) => data[i * 4 + 3] > 0.5);
         });
-        selectionAccent.value.set(HIGHLIGHTS[s.highlight ?? 'cyan']);
+        selectionAccent.value.set(HIGHLIGHTS[s.highlight ?? DEFAULT_HIGHLIGHT]);
         selectionActive.value = highlightedCount ? 1 : 0;
         hasSolid = visibleParts.some((p) => p.system !== 'integumentary');
         const skin = mats.get('integumentary')!;

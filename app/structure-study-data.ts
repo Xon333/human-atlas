@@ -1,6 +1,8 @@
 import {EXPLANATIONS, type Atlas, type Concept, type Part} from './anatomy.ts';
 import {partSide} from './study-region.ts';
 
+export const OPENSTAX_BOOK_URL = 'https://openstax.org/details/books/anatomy-and-physiology-2e';
+
 const textbook = (section: string) => ({
   label: 'OpenStax',
   href: 'https://openstax.org/books/anatomy-and-physiology-2e/pages/' + section,

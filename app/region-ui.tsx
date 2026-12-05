@@ -265,8 +265,8 @@ export function RegionPanel({
   activeId?: string;
   onNavigate: (link: AtlasLink) => void;
 }) {
-  const rows = (ids: string[]) => (
-    <nav className="course-selection-list">
+  const rows = (ids: string[], pinned = false) => (
+    <nav className={pinned ? 'course-selection-list active-region' : 'course-selection-list'}>
       {inOrder(regions, ids).map((region) => (
         <Button
           key={region.id}
@@ -283,14 +283,15 @@ export function RegionPanel({
   return (
     <section className="region-panel" aria-label="Regions">
       <h2 className="pane-title">Browse regions</h2>
-      {rows(MAIN_REGIONS)}
+      {activeId && rows([activeId], true)}
+      {rows(MAIN_REGIONS.filter((id) => id !== activeId))}
       {[
         {label: 'Upper limb', ids: [...UPPER_REGIONS, ...UPPER_DETAILS]},
         {label: 'Lower limb', ids: [...LOWER_REGIONS, ...LOWER_DETAILS]},
       ].map((group) => (
-        <details key={group.label} open={group.ids.includes(activeId ?? '') ? true : undefined}>
+        <details key={group.label}>
           <summary>{group.label}</summary>
-          {rows(group.ids)}
+          {rows(group.ids.filter((id) => id !== activeId))}
         </details>
       ))}
       {rows(
@@ -298,6 +299,7 @@ export function RegionPanel({
           .map((region) => region.id)
           .filter(
             (id) =>
+              id !== activeId &&
               ![
                 ...MAIN_REGIONS,
                 ...UPPER_REGIONS,

@@ -612,7 +612,10 @@ test('highlight colour changes preserve the assembly, camera and renderer', asyn
   });
   const shader = {uniforms: {}, vertexShader: '', fragmentShader: ''};
   material.onBeforeCompile(shader);
-  for (const highlight of ['magenta', 'lime', 'cyan']) {
+  assert.equal(sceneState.readHighlight('teal'), 'cobalt');
+  assert.equal(sceneState.readHighlight(null), 'cobalt');
+  assert.ok(shader.uniforms.selectionAccent.value.equals(new Three.Color('#3979e3')));
+  for (const highlight of ['magenta', 'lime', 'cobalt']) {
     h.mount(atlas, {...state, highlight});
     h.frame();
     assert.ok(
