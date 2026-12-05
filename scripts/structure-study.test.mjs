@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {expect, test} from 'vitest';
+import {SYSTEMS} from '../app/anatomy.ts';
 import {
   readStudySet,
   setStudyBookmark,
@@ -10,6 +11,7 @@ import {
 const atlas = JSON.parse(
   readFileSync(new URL('../public/models/atlas.json', import.meta.url), 'utf8'),
 );
+const openstaxPages = 'https://openstax.org/books/anatomy-and-physiology-2e/pages/';
 
 test('sided anatomy notes use the same side for related structures', () => {
   const part = atlas.parts.find((item) => item.name === 'Right second rib');
@@ -17,6 +19,7 @@ test('sided anatomy notes use the same side for related structures', () => {
   const study = studyContext(atlas, concept, part);
   expect(study.text).toContain('sternal angle');
   expect(study.source.href).toContain('7-4-the-thoracic-cage');
+  expect(study.openstaxHref).toBe(openstaxPages + '7-4-the-thoracic-cage');
   const cartilage = study.related.find((item) => item.concept.id === 'FMA7703');
   expect(atlas.parts.find((item) => item.id === cartilage.meshId).name).toBe(
     'Right second costal cartilage',
@@ -30,8 +33,86 @@ test('uncurated connections use complete catalogue membership', () => {
   const concept = atlas.concepts.find((item) => item.id === part.conceptId);
   const study = studyContext(atlas, concept, part);
   expect(study.isConnection).toBe(false);
+  expect(study.openstaxHref).toBe(openstaxPages + '20-5-circulatory-pathways');
   expect(study.related.length).toBeGreaterThan(0);
   expect(study.related.every((item) => item.concept.elements.includes(part.id))).toBe(true);
+});
+
+test.each([
+  ['skin', '5-2-accessory-structures-of-the-skin'],
+  ['diaphragm', '22-3-the-process-of-breathing'],
+  ['liver', '23-6-accessory-organs-in-digestion-the-liver-pancreas-and-gallbladder'],
+])('uses the curated OpenStax chapter for %s', (name, chapter) => {
+  const concept = atlas.concepts.find((item) => item.name === name);
+  const study = studyContext(atlas, concept);
+  expect(study.source).toEqual({label: 'OpenStax', href: openstaxPages + chapter});
+  expect(study.openstaxHref).toBe(openstaxPages + chapter);
+});
+
+test.each([
+  ['Left maxilla', 'skeletal', '7-2-the-skull'],
+  ['Fifth lumbar vertebra', 'skeletal', '7-3-the-vertebral-column'],
+  ['Sternum', 'skeletal', '7-4-the-thoracic-cage'],
+  ['Right scapula', 'skeletal', '8-1-the-pectoral-girdle'],
+  ['Distal phalanx of left index finger', 'skeletal', '8-2-bones-of-the-upper-limb'],
+  ['Distal phalanx of left second toe', 'skeletal', '8-4-bones-of-the-lower-limb'],
+  ['Right hip bone', 'skeletal', '8-3-the-pelvic-girdle-and-pelvis'],
+  ['Right long plantar ligament', 'connective', '9-4-synovial-joints'],
+  ['Left oculomotor nerve', 'nervous', '13-4-the-peripheral-nervous-system'],
+  ['Cerebellum', 'nervous', '13-2-the-central-nervous-system'],
+  ['Right lung', 'respiratory', '22-2-the-lungs'],
+  ['Left main bronchus', 'respiratory', '22-1-organs-and-structures-of-the-respiratory-system'],
+  ['Transverse colon', 'digestive', '23-5-the-small-and-large-intestines'],
+  ['Left kidney', 'urinary', '25-3-gross-anatomy-of-the-kidney'],
+])('uses the matching OpenStax chapter for %s', (name, system, chapter) => {
+  const part = {id: 'FJ1', name, system};
+  const concept = {id: 'FMA1', name, elements: [part.id]};
+  expect(studyContext({parts: [part], concepts: [concept]}, concept).openstaxHref).toBe(
+    openstaxPages + chapter,
+  );
+});
+
+const systemFallbacks = {
+  skeletal: '6-1-the-functions-of-the-skeletal-system',
+  muscular: '10-2-skeletal-muscle',
+  cardiac: '19-1-heart-anatomy',
+  sensory: '14-1-sensory-perception',
+  arterial: '20-5-circulatory-pathways',
+  venous: '20-5-circulatory-pathways',
+  nervous: '12-1-basic-structure-and-function-of-the-nervous-system',
+  respiratory: '22-1-organs-and-structures-of-the-respiratory-system',
+  digestive: '23-1-overview-of-the-digestive-system',
+  urinary: '25-2-gross-anatomy-of-urine-transport',
+  lymphatic: '21-1-anatomy-of-the-lymphatic-and-immune-systems',
+  endocrine: '17-1-an-overview-of-the-endocrine-system',
+  reproductive: '27-1-anatomy-and-physiology-of-the-testicular-reproductive-system',
+  integumentary: '5-1-layers-of-the-skin',
+  connective: '4-3-connective-tissue-supports-and-protects',
+};
+
+test.each(SYSTEMS)('uses the $id fallback for an uncurated structure', ({id}) => {
+  const name = 'Uncurated structure';
+  const part = {id: 'FJ1', name, system: id};
+  const other = {id: 'FJ2', name, system: 'cardiac'};
+  const concept = {id: 'FMA1', name, elements: [part.id, other.id]};
+  const fixture = {parts: [other, part], concepts: [concept]};
+  expect(studyContext(fixture, concept).openstaxHref).toBe(openstaxPages + systemFallbacks[id]);
+  expect(studyContext(fixture, concept, other).openstaxHref).toBe(
+    openstaxPages + systemFallbacks.cardiac,
+  );
+});
+
+test('brachialis keeps its teaching note and links to the OpenStax upper limb muscles', () => {
+  const part = atlas.parts.find((item) => item.name === 'Left brachialis');
+  const concept = atlas.concepts.find((item) => item.id === part.conceptId);
+  const study = studyContext(atlas, concept, part);
+  expect(study.source).toEqual({
+    label: 'TeachMeAnatomy',
+    href: 'https://teachmeanatomy.info/upper-limb/muscles/upper-arm/',
+  });
+  expect(study.openstaxHref).toBe(
+    openstaxPages + '11-5-muscles-of-the-pectoral-girdle-and-upper-limbs',
+  );
 });
 
 test('bookmarks retain public identifiers and deduplicate the same mesh across concepts', () => {

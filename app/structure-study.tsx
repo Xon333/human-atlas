@@ -22,7 +22,6 @@ import {CopySceneLink} from './copy-scene-link';
 import type {CourseConcept} from './course';
 import {hasSourceSideConflict} from './study-region';
 import {
-  OPENSTAX_BOOK_URL,
   readStudySet,
   setStudyBookmark,
   studyContext,
@@ -274,11 +273,7 @@ export function StructureStudyCard({
             BodyParts3D <ArrowUpRight size={11} />
           </a>
           <span>{labels.reference}</span>
-          <a
-            href={context.source?.label === 'OpenStax' ? context.source.href : OPENSTAX_BOOK_URL}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a href={context.openstaxHref} target="_blank" rel="noreferrer">
             OpenStax <ArrowUpRight size={11} />
           </a>
           {context.source && context.source.label !== 'OpenStax' && (
