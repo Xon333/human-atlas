@@ -2,6 +2,8 @@
 
 Interactive regional 3D human anatomy atlas built with React, Three.js, and BodyParts3D.
 
+**Live demo:** [lamina.otishz.com](https://lamina.otishz.com)
+
 | Region chooser (dark) | Regional study view (light) |
 | --- | --- |
 | ![Lamina dark-mode region chooser](docs/assets/lamina-home.png) | ![Lamina thorax study view with Azure highlight and study card](docs/assets/lamina-study.png) |
