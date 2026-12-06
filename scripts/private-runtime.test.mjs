@@ -3,7 +3,7 @@ import {test} from 'vitest';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import http from 'node:http';
-import {mkdtemp, mkdir, writeFile, rename, rm, symlink, unlink} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, writeFile, rename, rm, symlink, unlink} from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {createPrivateServer, runtimeConfig, parseRange} from '../server/private-runtime.mjs';
@@ -12,6 +12,8 @@ import {courseSourceUrl} from '../app/course-sources.ts';
 import {spaceoRoute, validateSpaceOPath, validateCourseOverlay} from '../app/course.ts';
 
 const PDF = Buffer.from('%PDF-1.4\nSynthetic PDF bytes for range checks only.\n');
+const INDEX_HTML = '<!doctype html><html><head><title>Synthetic explorer</title></head></html>';
+const COURSE_MARKER = '<meta name="lamina-private-course" content="enabled" />';
 async function fixture(t, {enabled = true, mutate} = {}) {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'atlas-runtime-test-'));
   t.onTestFinished(() => rm(temporary, {recursive: true, force: true}));
@@ -29,10 +31,7 @@ async function fixture(t, {enabled = true, mutate} = {}) {
   ])
     await mkdir(directory, {recursive: true});
   await writeFile(path.join(distRoot, 'models', 'atlas.json'), data.rawCatalog);
-  await writeFile(
-    path.join(distRoot, 'index.html'),
-    '<!doctype html><title>Synthetic explorer</title>',
-  );
+  await writeFile(path.join(distRoot, 'index.html'), INDEX_HTML);
   await writeFile(path.join(distRoot, 'assets', 'app-test.js'), 'console.log("synthetic")');
   await writeFile(courseFile, JSON.stringify(data.course));
   await mkdir(path.dirname(path.join(sourceRoot, data.binding.courseSource.path)), {
@@ -156,9 +155,9 @@ test('unconfigured runtime keeps explorer and reloads working; private endpoints
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), {error: {code: 'COURSE_NOT_CONFIGURED'}});
   assert.match(response.headers.get('cache-control'), /no-store/);
-  assert.match(
+  assert.equal(
     await (await fetch(`${f.url}/?mode=explore&structure=synthetic`)).text(),
-    /Synthetic explorer/,
+    INDEX_HTML,
   );
   assert.equal((await fetch(`${f.url}/models/missing.bin`)).status, 404);
   assert.equal((await fetch(`${f.url}/api/unknown`)).status, 404);
@@ -181,6 +180,21 @@ test('registered Markdown captures retain Markdown MIME and source privacy', asy
 
 test('validated runtime returns actual catalogue hash and exact allowlisted sources', async (t) => {
   const f = await fixture(t);
+  const markedHtml = INDEX_HTML.replace('</head>', `${COURSE_MARKER}</head>`);
+  for (const route of ['/', '/index.html', '/reload-view']) {
+    const page = await fetch(f.url + route);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('cache-control'), 'private, no-store');
+    assert.equal(await page.text(), markedHtml);
+  }
+  const head = await fetch(f.url, {method: 'HEAD'});
+  assert.equal(head.headers.get('content-length'), String(Buffer.byteLength(markedHtml)));
+  assert.equal(await head.text(), '');
+  const range = await fetch(f.url, {headers: {Range: 'bytes=0-31'}});
+  assert.equal(range.status, 206);
+  assert.equal(await range.text(), markedHtml.slice(0, 32));
+  assert.equal(await readFile(path.join(f.distRoot, 'index.html'), 'utf8'), INDEX_HTML);
+
   const response = await fetch(`${f.url}/api/course`);
   assert.equal(response.status, 200);
   const body = await response.json();

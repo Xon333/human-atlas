@@ -294,32 +294,51 @@ export function parseRange(header, size) {
   }
   return {start, end};
 }
-async function sendFile(req, res, file, isPrivate) {
+async function sendFile(req, res, file, {isPrivate = false, coursePage = false} = {}) {
   const {handle, info, filename} = file;
+  let body;
+  if (coursePage) {
+    try {
+      const html = await handle.readFile('utf8');
+      body = Buffer.from(
+        html.replace('</head>', '<meta name="lamina-private-course" content="enabled" /></head>'),
+      );
+    } finally {
+      await handle.close();
+    }
+  }
+  const size = body?.length ?? info.size;
   let range;
   try {
-    range = parseRange(req.headers.range, info.size);
+    range = parseRange(req.headers.range, size);
   } catch {
-    await handle.close();
-    res.writeHead(416, {'Content-Range': `bytes */${info.size}`, 'Content-Length': '0'});
+    if (!body) await handle.close();
+    res.writeHead(416, {'Content-Range': `bytes */${size}`, 'Content-Length': '0'});
     res.end();
     return;
   }
   const headers = {
     'Content-Type': MIME[path.extname(filename).toLowerCase()] || 'application/octet-stream',
     'Accept-Ranges': 'bytes',
-    'Content-Length': range ? range.end - range.start + 1 : info.size,
+    'Content-Length': range ? range.end - range.start + 1 : size,
   };
-  if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${info.size}`;
+  if (range) headers['Content-Range'] = `bytes ${range.start}-${range.end}/${size}`;
   if (isPrivate)
     headers['Content-Disposition'] =
       `inline; filename*=UTF-8''${encodeURIComponent(path.basename(filename)).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
+  else if (coursePage) headers['Cache-Control'] = 'private, no-store';
   else
     headers['Cache-Control'] = filename.startsWith('assets/')
       ? 'public, max-age=31536000, immutable'
       : 'no-cache';
   res.writeHead(range ? 206 : 200, headers);
-  if (req.method === 'HEAD' || info.size === 0) {
+  if (body) {
+    res.end(
+      req.method === 'HEAD' ? undefined : range ? body.subarray(range.start, range.end + 1) : body,
+    );
+    return;
+  }
+  if (req.method === 'HEAD' || size === 0) {
     await handle.close();
     res.end();
     return;
@@ -408,7 +427,7 @@ export async function createPrivateServer(options = {}) {
           errorResponse(res, 404, 'SOURCE_UNAVAILABLE', req.method === 'HEAD');
           return;
         }
-        await sendFile(req, res, file, true);
+        await sendFile(req, res, file, {isPrivate: true});
         return;
       }
       if (/^\/(?:Notes|Exports)(?:\/|$)/.test(pathname)) {
@@ -459,7 +478,9 @@ export async function createPrivateServer(options = {}) {
         errorResponse(res, 404, 'NOT_FOUND', req.method === 'HEAD');
         return;
       }
-      await sendFile(req, res, file, false);
+      await sendFile(req, res, file, {
+        coursePage: file.filename === 'index.html' && !!config.courseFile,
+      });
     } catch (error) {
       reportError(error);
       if (!res.headersSent) errorResponse(res, 500, 'SERVER_ERROR', req.method === 'HEAD');

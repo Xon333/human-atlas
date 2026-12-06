@@ -20,6 +20,7 @@ const CLIENT_SOURCE = new Set([
 // The still plate is a shaded rendering of the public BodyParts3D thoracic skeleton.
 const REVIEWED_PUBLIC_FILES = new Set([
   'ATTRIBUTION.md',
+  'favicon.ico',
   'favicon.svg',
   'models/atlas.json',
   // Cropped from the public region chooser screenshot in docs/assets/lamina-home.png.

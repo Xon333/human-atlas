@@ -51,6 +51,8 @@ export async function fetchPrivateCourse(
   catalogue: CatalogueSnapshot,
   signal: AbortSignal,
 ): Promise<SettledCourse> {
+  if (!document.querySelector('meta[name="lamina-private-course"][content="enabled"]'))
+    return {status: 'unavailable'};
   const response = await fetch('/api/course', {
     signal,
     cache: 'no-store',

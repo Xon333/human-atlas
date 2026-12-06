@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseAtlasLink, resolveAtlasLink, serializeAtlasLink} from '../app/course-navigation.ts';
 import {COURSE_SOURCE_PREFIX, courseSourceUrl, noteSourceLinks} from '../app/course-sources.ts';
+import {SPACE_O_COURSE_ID} from '../app/course.ts';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const geometryPath = (url) => /\/models\/[^/]+\.bin(?:\.gz)?$/.test(new URL(url).pathname);
@@ -177,12 +178,6 @@ export async function checkRegionFirst({
   };
   const onConsole = (message) => {
     if (message.type() !== 'error') return;
-    const pathname = message.location().url ? new URL(message.location().url).pathname : '';
-    if (
-      message.text().includes('status of 404') &&
-      ['/api/course', '/favicon.ico'].includes(pathname)
-    )
-      return;
     report.errors.push({phase, kind: 'console', message: message.text()});
   };
   const onRequestFailed = (request) => {
@@ -192,12 +187,8 @@ export async function checkRegionFirst({
       report.errors.push({phase, kind: 'requestfailed', url: request.url(), message});
   };
   const onResponse = (response) => {
-    const url = response.url(),
-      pathname = new URL(url).pathname;
-    if (
-      response.status() >= 400 &&
-      !(response.status() === 404 && (pathname === '/api/course' || pathname === '/favicon.ico'))
-    ) {
+    const url = response.url();
+    if (response.status() >= 400) {
       report.errors.push({phase, kind: 'http', url, status: response.status()});
     }
     if (response.request().resourceType() !== 'script') return;
@@ -313,10 +304,9 @@ export async function checkRegionFirst({
     await page.route('**/models/**', uncached);
     try {
       await page.goto('about:blank');
-      await Promise.all([
-        page.waitForResponse('**/api/course', {timeout}),
-        page.goto(home.href, {waitUntil: 'domcontentloaded', timeout}),
-      ]);
+      await page.goto(home.href, {waitUntil: 'domcontentloaded', timeout});
+      const courseEnabled =
+        (await page.locator('meta[name="lamina-private-course"][content="enabled"]').count()) > 0;
       await page.getByRole('heading', {name: 'Choose a region', exact: true}).waitFor({timeout});
       await page.getByRole('link', {name: 'Hand', exact: true}).waitFor({timeout});
       assert.equal(await page.title(), 'Lamina');
@@ -834,20 +824,25 @@ export async function checkRegionFirst({
       assert.equal(await page.locator('.anatomy-label').count(), 0);
       await page.setViewportSize(desktopViewport);
 
-      const courseResponse = await page.request.get(new URL('/api/course', home).href);
-      const available =
-        courseResponse.ok() &&
-        courseResponse.headers()['content-type']?.includes('application/json');
-      if (!available) {
+      if (!courseEnabled) {
         assert.ok(!requireCourse, 'A real private course runtime is required');
-        assert.ok(
-          courseResponse.status() === 404 ||
-            (courseResponse.ok() &&
-              !courseResponse.headers()['content-type']?.includes('application/json')),
-          'Unavailable course must be a static-host response, not a runtime error',
+        phase = 'course-unavailable';
+        await page.goto('about:blank');
+        await page.goto(`${home.href}#course=${SPACE_O_COURSE_ID}`, {
+          waitUntil: 'domcontentloaded',
+          timeout,
+        });
+        await page.getByText('This course is not available in this deployment').waitFor({timeout});
+        await noScene('Course link on a public build');
+        assert.deepEqual(
+          report.requests.filter((request) => new URL(request.url).pathname === '/api/course'),
+          [],
+          'Public pages make no course request, including from a course link',
         );
-        record('Direct course route and source checks skipped: private course runtime unavailable');
+        record('Public chooser and course link make no course request');
       } else {
+        const courseResponse = await page.request.get(new URL('/api/course', home).href);
+        assert.ok(courseResponse.ok(), 'The configured runtime serves its course');
         const runtime = await courseResponse.json(),
           course = runtime.course;
         const selection = course?.selections.find(
