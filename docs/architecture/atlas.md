@@ -70,4 +70,10 @@ flowchart TD
 - Type-aware lint rejects import cycles. Compiler types keep catalogue records separate from the scene and course load state.
 - Contract tests cover exact catalogue and geometry bytes, ordered mesh membership, route compatibility, and source containment.
 - The pre-commit hook and CI use the same verification command. The public build guard checks client imports and copied assets.
-- The [optimization pool](optimization-pool.md) tracks accidental complexity, the design used to remove it, and work that requires a decision.
+- The optimization pool tracks work that needs a decision. [Optimization pool](optimization-pool.md)
+
+## Architecture contracts
+
+- The course producer and consumer own different parts of the export contract. [Course boundaries](course-boundaries.md)
+- Local checks, hooks, and CI share a verification baseline. [Engineering floor](engineering-floor.md)
+- Scene links preserve region, view, and selection state. [Scene links](scene-links.md)
