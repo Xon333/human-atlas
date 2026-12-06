@@ -63,7 +63,19 @@ test('LAN HTTP still validates the response envelope and exact mesh membership',
   await assert.rejects(() => verifyCourseRuntime(payload, catalogue), /ordered, deduplicated/);
 });
 
-test('static hosting fallback and runtime failure are distinct request outcomes', async () => {
+test('a static page without the course marker makes no course request', async () => {
+  const {catalogue} = runtimeFixture();
+  const fetcher = vi.fn();
+  vi.stubGlobal('document', {querySelector: () => null});
+  vi.stubGlobal('fetch', fetcher);
+
+  assert.deepEqual(await fetchPrivateCourse(catalogue, new AbortController().signal), {
+    status: 'unavailable',
+  });
+  assert.equal(fetcher.mock.calls.length, 0);
+});
+
+test('an opted-in page distinguishes missing, failed and verified course responses', async () => {
   const {catalogue, payload} = runtimeFixture();
   const {signal} = new AbortController();
   const fetcher = vi
@@ -72,6 +84,10 @@ test('static hosting fallback and runtime failure are distinct request outcomes'
     .mockResolvedValueOnce(new Response('<title>Static app</title>'))
     .mockResolvedValueOnce(new Response(null, {status: 503}))
     .mockResolvedValueOnce(Response.json(payload));
+  vi.stubGlobal('document', {
+    querySelector: (selector) =>
+      selector === 'meta[name="lamina-private-course"][content="enabled"]' ? {} : null,
+  });
   vi.stubGlobal('fetch', fetcher);
 
   assert.deepEqual(await fetchPrivateCourse(catalogue, signal), {status: 'unavailable'});
@@ -93,6 +109,7 @@ test('cancelled requests do not return a verified result after the response body
   const response = Response.json(payload);
   const readBody = vi.fn(() => body.promise);
   response.json = readBody;
+  vi.stubGlobal('document', {querySelector: () => ({})});
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response));
   const load = fetchPrivateCourse(catalogue, abort.signal);
   const rejection = assert.rejects(load, {name: 'AbortError'});

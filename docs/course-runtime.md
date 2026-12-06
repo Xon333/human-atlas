@@ -59,6 +59,8 @@ Serve at the origin root, matching the established absolute `/models/` paths. Mi
 
 The browser requests the catalogue without caching and validates the complete course membership against it. HTTPS/localhost additionally verifies its exact Git blob with Web Crypto; plain LAN HTTP relies on the runtime's exact byte check and the browser's full membership/name/version validation.
 
+The Node runtime adds a course marker to the served HTML when `ATLAS_COURSE_FILE` is set. The marker contains no course data. The browser requests `/api/course` only when the marker is present, so the same build can serve the public explorer from a static host.
+
 ## Exact source return
 
 The runtime serves only registered binding IDs through `/api/course/sources/<binding-id>/pdf`, `/figure/<index>`, and `/capture`. PDFs retain `#page=N` and support GET/HEAD byte ranges. File paths cannot be supplied by the browser; paths, symlinks, extensions and source containment are checked. The runtime does not serve the rest of the source tree or render a second copy of its notes. Registered Markdown captures use `text/markdown; charset=utf-8`; original text captures retain `text/plain`.
