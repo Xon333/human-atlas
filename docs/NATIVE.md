@@ -1,6 +1,6 @@
 # Atlas integration and native state
 
-[Human Atlas PR #1](https://github.com/Xon333/human-atlas/pull/1) integrates the completed region chooser, scoped loading and authorized native deployment from [the final native return](https://github.com/Xon333/human-atlas/pull/1#issuecomment-6108791344), preserving the earlier renderer work and cloud guidance/CI. [SpaceO integration](https://github.com/Xon333/SpaceO/blob/codex/uni-course-integration-2026-10-10/.spaceo/INTEGRATION.md) owns the current cross-repository revision pair, published native returns and exact merge order. Otis approves the PR merges; automatic Mac vault sync remains held separately.
+[Human Atlas PR #1](https://github.com/Xon333/lamina/pull/1) integrates the completed region chooser, scoped loading and authorized native deployment from [the final native return](https://github.com/Xon333/lamina/pull/1#issuecomment-6108791344), preserving the earlier renderer work and cloud guidance/CI. [SpaceO integration](https://github.com/Xon333/SpaceO/blob/codex/uni-course-integration-2026-10-10/.spaceo/INTEGRATION.md) owns the current cross-repository revision pair, published native returns and exact merge order. Otis approves the PR merges; automatic Mac vault sync remains held separately.
 
 ## Recorded state — 11 October 2026
 

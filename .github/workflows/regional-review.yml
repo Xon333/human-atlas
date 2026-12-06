@@ -22,7 +22,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run verify
+      - name: Verify docs, code, and tests
+        run: npm run verify
       - run: python3 -B -m unittest discover -s scripts -p test_export_course.py
       - run: node scripts/validate-atlas.mjs
       - run: node --experimental-strip-types scripts/validate-interactions.mjs

@@ -16,7 +16,7 @@ Each source declares `canonicalPath`, `vaultRelativePath`, `sha256`, `bytes`,
 other and against the original course binding. Preserve the manifest's source
 credits and the course's software/model provenance.
 
-From this checkout, using the installed Python and accepted catalogue:
+Set `ATLAS_EXPORT_FILE` to the output path in a private directory. Run the exporter from this checkout with the accepted catalogue.
 
 ```sh
 python3 scripts/export-course.py \
@@ -24,7 +24,7 @@ python3 scripts/export-course.py \
   --manifest-sha256 CONTENT_OWNER_SUPPLIED_SHA256 \
   --manifest-bytes CONTENT_OWNER_SUPPLIED_BYTE_COUNT \
   --catalog "$PWD/public/models/atlas.json" \
-  --output /home/t3code/.local/share/human-atlas/bundles/NEW_GENERATION
+  --output "$ATLAS_EXPORT_FILE"
 ```
 
 The fixed transport is `ssh -oBatchMode=yes m1-worker`. It reads only the exact
